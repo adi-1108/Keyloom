@@ -1,6 +1,6 @@
 # Controlling Keyloom on a Mac
 
-Keyloom 1.3 provides a local JSON command line. No account, AppleScript, AI provider, HTTP endpoint or special plugin is needed. Use the installed signed executable. The GUI can copy its exact help command from Settings.
+Keyloom 1.4 provides a local JSON command line. No account, AppleScript, AI provider, HTTP endpoint or special plugin is needed. Use the installed signed executable. The GUI can copy its exact help command from Settings.
 
 ```sh
 kl="$HOME/Applications/Keyloom.app/Contents/MacOS/Keyloom"
@@ -75,6 +75,8 @@ A set `KEYLOOM_HOME` selects an isolated CLI directory and disables all live req
 | `./keyloom upsert FILE --expect REVISION` | Add or replace one rule from a JSON object |
 | `./keyloom enable ID --expect REVISION` / `disable` / `remove` | Change one rule with the same revision check |
 | `./keyloom apply FILE --expect REVISION` | Atomically save the entire validated library if the revision still matches |
+
+A palette is a set of enabled macros with the same `scope`, `group` and compiled `leader`. Set `trigger` to a second key, or leave it empty for click access. Verify the group with `simulate` and its key sequences before enabling. The first enabled member supplies the preferred column count. See [the UI walkthrough](README.md#create-a-hotkey-palette).
 
 ## Live controls
 

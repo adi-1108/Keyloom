@@ -306,9 +306,11 @@ final class AppModel: ObservableObject {
         } else if index >= Router.page {
             let first = index - Router.page
             guard tap.isOpen(first), rules.indices.contains(first) else { return }
-            let group = rules[first]
-            let members = rules.filter { $0.enabled && $0.leader == group.leader && $0.scope == group.scope }
-            palette.show(members) { [weak self] rule in
+            guard let members = snap.palettes[first] else {
+                tap.dismissPage()
+                return
+            }
+            palette.show(members, revision: snap.revision) { [weak self] rule in
                 guard let self, self.tap.isOpen(first) else { return }
                 self.palette.hide()
                 self.tap.dismissPage()
@@ -472,6 +474,21 @@ final class AppModel: ObservableObject {
         timer.tolerance = 0.2
         RunLoop.main.add(timer, forMode: .common)
         accessRefresh = timer
+    }
+    func confirmMouseTest(_ id: String) {
+        guard !isolated, !liveCheck.running, !runningMacro, preview == nil else { return }
+        let confirm = NSAlert()
+        confirm.messageText = "Ready to test the side buttons?"
+        let pause = canPause
+        confirm.informativeText =
+            (pause ? "Keyloom will pause. " : "")
+            + "Press and release each assigned button once. Output is muted for up to 45 seconds, even if you switch apps. The timer starts when you confirm. Choose Start afterward to resume your shortcuts."
+        confirm.addButton(withTitle: pause ? "Pause & Test" : "Begin Test")
+        confirm.addButton(withTitle: "Cancel")
+        guard confirm.runModal() == .alertFirstButtonReturn else { return }
+        if canPause { toggleRunning() }
+        guard !canPause, deviceError == nil else { return }
+        runLiveCheck(device: id)
     }
     func runLiveCheck(device: String? = nil) {
         guard !isolated, !canPause, preview == nil, let snapshot, section == .diagnostics else { return }
@@ -718,7 +735,7 @@ final class AppModel: ObservableObject {
         dismissDebugger()
         guard !isolated else { return }
         checkAccess()
-        palette.hide()
+        palette.reset()
         tap.dismissPage()
         tools.close()
         quick.cancel()
@@ -832,7 +849,8 @@ extension AppModel {
         let key = Step(op: "key", value: "", code: 9, flags: 1, delay: 0)
         runner.start(
             Compiled(
-                id: "paste", slot: 2048, prefix: 2048, play: 2048, aliases: [], source: 0, destination: 0, steps: [key]),
+                id: "paste", slot: 2048, prefix: 2048, play: 2048, paletteOwner: 0, featureStep: 1, aliases: [],
+                source: 0, destination: 0, steps: [key]),
             scope: "", initial: front)
     }
     private func clipChoices(_ front: NSRunningApplication, saved: Bool) throws {
@@ -910,8 +928,7 @@ extension AppModel {
                     && (r.scope.isEmpty || r.scope == front.bundleIdentifier)
             }
             .map { entry in
-                CommandChoice(title: entry.name, detail: entry.group, symbol: entry.actions.first?.icon ?? "bolt") {
-                    [weak self] in
+                CommandChoice.macro(entry) { [weak self] in
                     guard front.isActive else { throw Problem("The active application changed.") }
                     self?.runCommand(entry.id)
                 }

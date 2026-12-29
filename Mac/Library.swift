@@ -236,6 +236,7 @@ struct Step: Codable {
 struct Compiled: Codable {
     let id: String
     let slot, prefix, play: Int
+    let paletteOwner, featureStep: Int
     let aliases: [Int]
     let source, destination: UInt64
     let steps: [Step]
@@ -326,10 +327,10 @@ final class Router {
     func install(_ library: Library, _ plan: [Compiled], scope: String) {
         tables.removeAll()
         pages.removeAll()
+        let empty = [UInt16](repeating: 0, count: 2048)
         for (i, rule) in library.rules.enumerated() where rule.enabled && rule.kind == "macro" {
             let binding = plan[i]
             let id = UInt16(i + 1)
-            let empty = [UInt16](repeating: 0, count: 2048)
             if binding.prefix < 2048 {
                 var page = Int(tables[rule.scope, default: empty][binding.prefix])
                 if page == 0 {
@@ -375,9 +376,17 @@ final class Router {
     }
 }
 
+struct PaletteItem: Identifiable, Equatable {
+    let rule: Rule
+    let feature: Action
+    var id: String { rule.id }
+    var shortcut: String { rule.trigger.isEmpty ? rule.alternates.first ?? "" : rule.trigger }
+}
+
 struct Snapshot {
     let library: Library
     let plan: [Compiled]
+    let palettes: [Int: [PaletteItem]]
     let revision: String
     static func digest(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
@@ -386,6 +395,15 @@ struct Snapshot {
         library = try decoded ?? Engine.parse(data)
         // Normalize untrusted external JSON once so the compiler sees exactly the decoded document.
         plan = try Engine.compile(library, data: decoded == nil ? nil : data)
+        var groups = [Int: [PaletteItem]]()
+        for (rule, binding) in zip(library.rules, plan) where binding.paletteOwner > 0 {
+            guard rule.actions.indices.contains(binding.featureStep - 1) else {
+                throw Problem("Invalid palette action.")
+            }
+            groups[binding.paletteOwner - 1, default: []].append(
+                .init(rule: rule, feature: rule.actions[binding.featureStep - 1]))
+        }
+        palettes = groups
         revision = hash ?? Self.digest(data)
     }
 }

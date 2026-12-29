@@ -2,11 +2,15 @@
 
 A local shortcut editor and keyboard remapper for Apple Silicon Macs running macOS 15 or later. Group shortcuts by app, build a palette, automate a sequence, or give a mouse button separate tap and hold actions.
 
-**1.3.0 · Apache 2.0 · Source release**
+**1.4.0 · Apache 2.0 · Source release**
 
-[Use the app](#first-run) · [Permissions](#permissions-and-compatibility) · [Migrate](#switch-over-safely) · [Agent guide](AGENTS.md) · [Flow map](docs/FLOWS.md) · [Privacy](PRIVACY.md) · [Verification](docs/VERIFY.md)
+[Use the app](#first-run) · [Permissions](#permissions-and-compatibility) · [Migrate](#switch-over-safely) · [Screenshots](docs/SCREENSHOTS.md) · [Performance](docs/PERFORMANCE.md) · [Agent guide](AGENTS.md) · [Flow map](docs/FLOWS.md) · [Privacy](PRIVACY.md) · [Verification](docs/VERIFY.md)
 
 Keyloom has no account, telemetry, update check, network service or bundled AI model. Recent clipboard history and local live control default to off. Rules and named clips are local, unencrypted files. A rule can explicitly open a website or send text to another app. Read [what is stored](PRIVACY.md) before importing sensitive workflows.
+
+<img src="docs/images/hotkeys.png" alt="Keyloom's Workspace palette with eight Mac apps and a key next to each one" width="576">
+
+Press **F16** to open this example palette, then press **N** for Notes or click its icon. [Create your own palette](#create-a-hotkey-palette) with any available shortcut. The sample palette is optional.
 
 ## Build and install
 
@@ -67,6 +71,13 @@ Keyloom does not install a driver or run arbitrary shell commands. Complex Karab
 
 If an app moved or its bundle ID changed, pause Keyloom, filter by **Missing app**, select the rule and choose **Relink this app…**. Check the proposed change before confirming. It updates matching application scopes and launch actions together. It cannot check whether the new app uses the same shortcuts or layout.
 
+### Create a hotkey palette
+
+1. Choose **New rule → New macro**. Name the rule **Notes**, turn on **Use palette** and enter **Workspace** for the palette name.
+2. Under **Open palette**, click **Record shortcut** and press a free function key or shortcut, such as F16 or Control + Option + K. Under **Then press**, record **N**. Leave this field empty for a tile you can click.
+3. Set **In** to **All apps**, choose **Open app → Notes**, enable the rule and save. Add Safari with the same palette name, opening shortcut and app scope, then record **S** as its second key.
+4. With Keyloom running, switch to another app and press the opening shortcut. Choose a tile or press its key. Escape dismisses the palette. See [the editor and keyboard search](docs/SCREENSHOTS.md).
+
 ### Smart groups
 
 Use the folder button next to the filter to save the current search, or click **+** beside **Smart groups**. Combine a search with enabled state, missing targets, rule kind, an action and one or more app scopes. All conditions must match. A rule can belong to any of the selected apps. The summary above the results explains the match. Use **Edit group** to adjust the filters, rename or remove the view. **Apps to fix** initially shows enabled rules with missing targets. Keyloom keeps these views in `smart-groups.json`, separate from the bindings.
@@ -96,7 +107,7 @@ Keyloom 1.1 and later run converted rules directly. Once converted, the engine n
 
 1. Leave Keyloom paused. Open **Diagnostics** to check permissions, conflicting utilities, missing targets and connected devices. **Refresh** reads the current state without claiming a keyboard. Use **Settings** to grant the required permissions. Reopen the app if macOS asks.
 2. Quit Keyboard Maestro Engine and Karabiner-Elements, including its input service. Keep their applications and settings for rollback. Choose **Refresh** and **Run live check**. The local check queues the F16 then V sequence in Keyloom when available. The output check sends a tagged test letter to Keyloom itself. When Screen Recording is permitted, it also checks a small image of the Keyloom window in memory. Accessibility is required to post events. With no conflicts and permission, a temporary listener checks a tagged Control + Option + Shift + Command + F20 shortcut. No user action list is executed.
-3. **Test mouse** needs both utilities stopped, Accessibility and Input Monitoring. It claims only the dedicated keypad and suppresses its output. Press and release each assigned button. You can switch apps during the test. It ends on completion, Stop, leaving Diagnostics, closing the window, disconnect or 45 seconds. This verifies input. It does not verify the destination app's handling of the remapped output.
+3. **Test mouse…** needs both utilities stopped, Accessibility and Input Monitoring. Choose **Pause & Test** or **Begin Test** when ready. The timer starts on confirmation. Keyloom claims only the dedicated keypad and suppresses its output. Press and release each assigned button. You can switch apps during the test. It ends on completion, Stop, leaving Diagnostics, closing the window, disconnect or 45 seconds. Choose **Start** afterward. The test checks the input switches. Verify the outputs separately in your destination app.
 4. Start Keyloom and test a harmless shortcut, all mouse buttons and the editing actions in a disposable project. Check release, pause and reconnect. Pause to restore the keys before restarting another mapper. Keep the original utilities until your real workflows pass.
 
 ### Import or upgrade offline
@@ -118,7 +129,7 @@ See [feature notes](FEATURES.md) for the controls and the references behind them
 
 ## Development
 
-[Engine](Engine) contains the Blood key catalog, validator, compiler, routing tables and hardware reconciliation. [Mac](Mac) holds the SwiftUI and AppKit interface, IOKit integration, event tap, runner, storage and JSON CLI. The hot path uses a native library linked at build time.
+[Engine](Engine) contains the Blood key catalog, validator, compiler, palette grouping and layout, routing tables and hardware reconciliation. [Mac](Mac) holds the SwiftUI and AppKit interface, IOKit integration, event tap, runner, storage and JSON CLI. The hot path uses a native library linked at build time.
 
 Run `bash Tests/verify.sh` on a Mac. See [verification and release](docs/VERIFY.md) for targeted tests, synthetic screenshots and device checks. The [flow map](docs/FLOWS.md) lists manual checks separately. Do not publish local app data, screenshots of imported rules, or signing credentials.
 

@@ -7,22 +7,39 @@ import SwiftUI
 private final class Recorder: ObservableObject {
     @Published var owner: UUID?
     @Published var warning = ""
+    @Published var held = ""
     private var monitor: Any?
     func stop() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
+        held = ""
         owner = nil
         warning = ""
     }
-    func record(_ id: UUID, trigger: Bool, write: @escaping (String) -> Void) {
+    func record(_ id: UUID, trigger: Bool, paletteKey: Bool, write: @escaping (String) -> Void) {
         let cancel = owner == id
         stop()
         if cancel { return }
         owner = id
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, let key = Engine.byCode[Int(event.keyCode)], !key.modifier else { return nil }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown]) { [weak self] event in
+            guard let self else { return event }
             let flags = event.modifierFlags
-            if trigger && key.name == "escape" && flags.intersection([.command, .control, .option]).isEmpty {
+            var parts: [String] = []
+            if flags.contains(.control) { parts.append("ctrl") }
+            if flags.contains(.option) { parts.append("opt") }
+            if flags.contains(.shift) { parts.append("shift") }
+            if flags.contains(.command) { parts.append("cmd") }
+            if event.type == .flagsChanged {
+                held = parts.joined(separator: "+")
+                return event
+            }
+            guard let key = Engine.byCode[Int(event.keyCode)], !key.modifier else {
+                warning = "Try another key."
+                return nil
+            }
+            if (trigger || paletteKey) && key.name == "escape"
+                && flags.intersection([.command, .control, .option]).isEmpty
+            {
                 stop()
                 return nil
             }
@@ -30,11 +47,6 @@ private final class Recorder: ObservableObject {
                 warning = "Include ⌘, ⌥ or ⌃, or use a function key."
                 return nil
             }
-            var parts: [String] = []
-            if flags.contains(.control) { parts.append("ctrl") }
-            if flags.contains(.option) { parts.append("opt") }
-            if flags.contains(.shift) { parts.append("shift") }
-            if flags.contains(.command) { parts.append("cmd") }
             write((parts + [key.name]).joined(separator: "+"))
             stop()
             return nil
@@ -45,18 +57,45 @@ private final class Recorder: ObservableObject {
 private struct Capture: View {
     @Binding var spec: String
     var trigger: Bool
+    var paletteKey = false
     @EnvironmentObject var recorder: Recorder
     @ViewState private var id = UUID()
     var body: some View {
         let active = recorder.owner == id
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 10) {
-                if !active && !spec.isEmpty { Caps(spec: spec) }
-                Button(active ? "Cancel" : (spec.isEmpty ? "Record shortcut" : "Record")) {
-                    recorder.record(id, trigger: trigger) { spec = $0 }
-                }.controlSize(.regular)
-                if active { Text("Press keys…").foregroundStyle(Color.accentInk).font(.callout) }
-            }
+            Button {
+                recorder.record(id, trigger: trigger, paletteKey: paletteKey) { spec = $0 }
+            } label: {
+                HStack(spacing: 9) {
+                    if active {
+                        Circle().fill(Color.red).frame(width: 7, height: 7)
+                        if recorder.held.isEmpty {
+                            Text("Press keys…").foregroundStyle(Color.accentInk)
+                        } else {
+                            Text(shortcutLabel(recorder.held)).font(
+                                .system(size: 16, weight: .medium, design: .rounded)
+                            ).foregroundStyle(Color.accentInk)
+                        }
+                    } else if !spec.isEmpty {
+                        Caps(spec: spec)
+                    } else {
+                        Image(systemName: "keyboard").foregroundStyle(Color.accentInk)
+                    }
+                    if trigger { Spacer(minLength: 3) }
+                    Divider().frame(height: 18)
+                    Text(active ? "Cancel" : (spec.isEmpty ? "Record shortcut" : "Record")).font(
+                        .system(size: 12, weight: .semibold)
+                    ).foregroundStyle(Color.accentInk)
+                }.padding(.horizontal, 10).padding(.vertical, 6).frame(minHeight: 38)
+                    .background(Color.iris.opacity(active ? 0.1 : 0.045), in: RoundedRectangle(cornerRadius: 10))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10).strokeBorder(
+                            active ? Color.accentInk : Color.iris.opacity(0.2), lineWidth: active ? 1.5 : 1)
+                    )
+                    .contentShape(Rectangle())
+            }.buttonStyle(.plain).frame(maxWidth: trigger ? 290 : nil, alignment: .leading)
+                .accessibilityLabel(active ? "Cancel recording" : "Record shortcut").accessibilityValue(
+                    shortcutLabel(spec))
             if active && !recorder.warning.isEmpty { Text(recorder.warning).font(.caption) }
         }
         .onDisappear { if recorder.owner == id { recorder.stop() } }
@@ -133,8 +172,11 @@ private struct AppChoice: View {
             Divider()
             Button("Choose another app…") { choose() }
         } label: {
-            Label(value.isEmpty ? (allApps ? "All apps" : "Choose app…") : appTitle(value), systemImage: "macwindow")
-                .lineLimit(1).truncationMode(.middle)
+            HStack(spacing: 6) {
+                if value.isEmpty { Image(systemName: "globe") } else { AppIcon(id: value, size: 20) }
+                Text(value.isEmpty ? (allApps ? "All apps" : "Choose app…") : appTitle(value))
+                    .lineLimit(1).truncationMode(.middle)
+            }
         }.help(value.isEmpty ? "Choose an app" : value).frame(maxWidth: 230, alignment: .leading)
     }
 }
@@ -227,9 +269,19 @@ private struct ActionRow: View {
     }
 }
 
+extension Rule {
+    func withPalette(_ enabled: Bool) throws -> Rule {
+        var saved = self
+        if enabled && leader.isEmpty { throw Problem("Record the shortcut that opens this palette.") }
+        if !enabled { saved.leader = "" }
+        return saved
+    }
+}
+
 struct Editor: View {
     @ObservedObject var model: AppModel
     @ViewState private var rule: Rule
+    @ViewState private var usesPalette: Bool
     @ViewState private var error = ""
     private let revision: String
     private let original: Rule?
@@ -237,6 +289,7 @@ struct Editor: View {
     init(model: AppModel, draft: Draft) {
         self.model = model
         _rule = State(initialValue: draft.rule)
+        _usesPalette = State(initialValue: !draft.rule.leader.isEmpty)
         revision = draft.revision
         original = draft.original
     }
@@ -255,7 +308,8 @@ struct Editor: View {
                 return other.trigger == rule.trigger
                     && (other.device == rule.device || other.device.isEmpty || rule.device.isEmpty)
             }
-            return other.leader == rule.leader && other.scope == rule.scope
+            return shortcutLabel(other.leader) == shortcutLabel(usesPalette ? rule.leader : "")
+                && other.scope == rule.scope
                 && shortcutLabel(other.trigger) == shortcutLabel(rule.trigger)
         }
     }
@@ -263,7 +317,8 @@ struct Editor: View {
         do {
             rule.name = rule.name.trimmingCharacters(in: .whitespacesAndNewlines)
             if rule.name.isEmpty { rule.name = suggestedName }
-            try model.save(rule, revision: revision, original: original)
+            recorder.stop()
+            try model.save(rule.withPalette(usesPalette), revision: revision, original: original)
             if model.section == .templates || (model.section == .macros && rule.remap)
                 || (model.section == .remaps && !rule.remap)
             {
@@ -291,8 +346,20 @@ struct Editor: View {
                             .accessibilityLabel("Rule name").textFieldStyle(.roundedBorder).controlSize(.large)
                     }
                     if !rule.remap {
-                        field("Group") {
-                            TextField("Optional group name", text: $rule.group).textFieldStyle(.roundedBorder)
+                        HStack(alignment: .bottom, spacing: 18) {
+                            field(usesPalette ? "Palette name" : "Group") {
+                                TextField(usesPalette ? "Shortcuts" : "Optional group name", text: $rule.group)
+                                    .textFieldStyle(.roundedBorder)
+                            }
+                            if rule.kind == "macro" {
+                                Toggle("Use palette", isOn: $usesPalette).toggleStyle(.switch).controlSize(.small)
+                                    .help("Open a group of shortcuts with one key combination.").onChange(
+                                        of: usesPalette
+                                    ) { _, _ in
+                                        recorder.stop()
+                                        error = ""
+                                    }
+                            }
                         }
                     }
                     if let other = conflict {
@@ -322,7 +389,11 @@ struct Editor: View {
                 Button("Save rule", action: save).buttonStyle(FilledStyle()).keyboardShortcut(
                     .return, modifiers: .command)
             }.padding(.horizontal, 24).padding(.vertical, 16)
-        }.frame(width: 570, height: rule.remap ? (rule.hold.isEmpty ? 472 : 600) : 575).background(Color.surface).tint(
+        }.frame(
+            width: 570,
+            height: min(
+                rule.remap ? (rule.hold.isEmpty ? 472 : 600) : 654, (NSScreen.main?.visibleFrame.height ?? 760) - 74)
+        ).background(Color.surface).tint(
             .iris
         )
         .environmentObject(recorder)
@@ -404,10 +475,28 @@ struct Editor: View {
             if rule.kind == "command" {
                 field("Menu command") { Text(rule.group) }
             } else {
-                if !rule.leader.isEmpty {
-                    HStack {
-                        field("Open group") { Capture(spec: $rule.leader, trigger: true) }
-                        field("Then press or click") { Capture(spec: $rule.trigger, trigger: false) }
+                if usesPalette {
+                    VStack(alignment: .leading, spacing: 9) {
+                        HStack(alignment: .top, spacing: 16) {
+                            field("Open palette") { Capture(spec: $rule.leader, trigger: true) }
+                            field("Then press (optional)") {
+                                HStack {
+                                    Capture(spec: $rule.trigger, trigger: false, paletteKey: true)
+                                    if !rule.trigger.isEmpty {
+                                        Button {
+                                            recorder.stop()
+                                            rule.trigger = ""
+                                        } label: {
+                                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                                        }
+                                        .buttonStyle(.plain).help("Clear the second key").accessibilityLabel(
+                                            "Clear the second key")
+                                    }
+                                }
+                            }
+                        }
+                        Text("Use the same name, opening shortcut and app for every item. You can also click a tile.")
+                            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 } else {
                     field("When I press") { Capture(spec: $rule.trigger, trigger: true) }

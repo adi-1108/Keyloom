@@ -1,0 +1,28 @@
+namespace keyloom
+
+/// The host draws these dimensions in display points. No UI allocations on key down.
+/// Out: columns, rows, panel width, panel height, full content height, tile height.
+@export("kl_panel_layout")
+pub fn panel_layout(count: u64, preferred: u64, width: u64, height: u64, mut out: [u64]) -> u64 {
+    if count == 0 || count > 512 || preferred == 0 || preferred > 12 ||
+        width < 236 || height < 150 || out.len() < 6 { return 0 }
+    let cols: u64 = 1
+    for n in 2..5 {
+        if n <= count && n <= preferred && n * 224 + 20 <= width { cols = n }
+    }
+    // Keep four actions in two pairs instead of a row of three and one orphan.
+    if cols > 2 && count % cols == 1 && count % (cols - 1) == 0 &&
+        count / (cols - 1) == (count + cols - 1) / cols { cols -= 1 }
+    let rows = (count + cols - 1) / cols
+    let tile: u64 = if rows > 7 { 52 } else { 60 }
+    let ideal: u64 = if cols == 1 { 360 } else if cols == 2 { 576 } else { cols * 254 + 20 }
+    let content = rows * (tile + 8) - 8
+    let desired = content + 84
+    out[0] = cols
+    out[1] = rows
+    out[2] = if width < ideal { width } else { ideal }
+    out[3] = if height < desired { height } else { desired }
+    out[4] = content
+    out[5] = tile
+    1
+}

@@ -8,7 +8,19 @@ struct CommandChoice: Identifiable {
     var detail = ""
     var symbol = "command"
     var icon: NSImage? = nil
+    var action: Action? = nil
+    var leader = ""
+    var shortcut: String = ""
     var run: () throws -> Void
+    static func macro(_ entry: Rule, run: @escaping () throws -> Void) -> Self {
+        let action = entry.actions.first { $0.kind != "wait" } ?? entry.actions.first
+        return Self(
+            title: entry.name, detail: entry.group, action: action, leader: entry.leader,
+            shortcut: entry.trigger.isEmpty ? (entry.alternates.first ?? "") : entry.trigger, run: run)
+    }
+    func matches(_ query: String) -> Bool {
+        query.isEmpty || (title + " " + detail + " " + leader + " " + shortcut).localizedCaseInsensitiveContains(query)
+    }
 }
 
 struct CommandList: View {
@@ -22,9 +34,14 @@ struct CommandList: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                Image(systemName: "magnifyingglass").font(.system(size: 18, weight: .medium)).foregroundStyle(
+                    Color.accentInk)
                 TextField(title, text: $query).textFieldStyle(.plain).focused($focus).font(.title3)
-                Button("Esc") { submit(nil) }.buttonStyle(.plain).foregroundStyle(.secondary)
+                Button {
+                    submit(nil)
+                } label: {
+                    KeyTag(spec: "escape")
+                }.buttonStyle(.plain).accessibilityLabel("Close search")
             }.padding(18)
             Divider()
             if queryAction != nil {
@@ -39,30 +56,60 @@ struct CommandList: View {
                                 Button {
                                     submit(item)
                                 } label: {
-                                    HStack(spacing: 10) {
+                                    HStack(spacing: 12) {
                                         if let icon = item.icon {
-                                            Image(nsImage: icon).resizable().frame(width: 23, height: 23)
+                                            Image(nsImage: icon).resizable().interpolation(.high).scaledToFit().frame(
+                                                width: 32, height: 32)
+                                        } else if let action = item.action {
+                                            ActionIcon(action: action, size: 32)
                                         } else {
-                                            Image(systemName: item.symbol).frame(width: 23).foregroundStyle(
-                                                Color.accentInk)
+                                            Image(systemName: item.symbol).font(.system(size: 16, weight: .medium))
+                                                .foregroundStyle(Color.accentInk).frame(width: 32, height: 32)
+                                                .background(
+                                                    Color.iris.opacity(0.11), in: RoundedRectangle(cornerRadius: 9))
                                         }
-                                        Text(item.title).lineLimit(1).truncationMode(.tail)
-                                        Spacer(minLength: 12)
-                                        Text(item.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                    }.frame(height: 36).padding(.horizontal, 9)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(item.title).font(.system(size: 14, weight: .medium)).lineLimit(1)
+                                            if !item.detail.isEmpty {
+                                                Text(item.detail).font(.caption).foregroundStyle(.secondary).lineLimit(
+                                                    1)
+                                            }
+                                        }
+                                        Spacer(minLength: 6)
+                                        if !item.leader.isEmpty {
+                                            KeyTag(spec: item.leader, highlighted: i == index)
+                                            if !item.shortcut.isEmpty {
+                                                Image(systemName: "chevron.right").font(.caption2).foregroundStyle(
+                                                    .secondary)
+                                            } else {
+                                                Image(systemName: "cursorarrow.click").foregroundStyle(.secondary).help(
+                                                    "Click the palette tile")
+                                            }
+                                        }
+                                        if !item.shortcut.isEmpty {
+                                            KeyTag(spec: item.shortcut, highlighted: i == index)
+                                        }
+                                        if i == index {
+                                            Image(systemName: "return").foregroundStyle(Color.accentInk).font(
+                                                .system(size: 13, weight: .semibold)
+                                            ).accessibilityHidden(true)
+                                        }
+                                    }.frame(height: 52).padding(.horizontal, 11)
                                         .background(
-                                            i == index ? Color.iris.opacity(0.2) : .clear,
-                                            in: RoundedRectangle(cornerRadius: 7)
+                                            i == index ? Color.iris.opacity(0.14) : .clear,
+                                            in: RoundedRectangle(cornerRadius: 10)
                                         )
                                         .contentShape(Rectangle())
                                 }.buttonStyle(.plain).id(i)
                             }
                         }.padding(7)
-                    }.frame(height: min(310, CGFloat(entries.count) * 37 + 14))
+                    }.frame(height: min(332, CGFloat(entries.count) * 53 + 14))
                         .onChange(of: index) { _, i in scroll.scrollTo(i) }
                 }
             }
-        }.frame(width: 490).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        }.frame(width: 490).background(
+            Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 17, style: .continuous)
+        ).overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).strokeBorder(Color.primary.opacity(0.14)))
             .onAppear { focus = true }
     }
 }
@@ -124,7 +171,7 @@ private final class SearchPanel: NSPanel {
     }
     private func refresh() {
         guard let window else { return }
-        shown = options.filter { query.isEmpty || ($0.title + " " + $0.detail).localizedCaseInsensitiveContains(query) }
+        shown = options.filter { $0.matches(query) }
         let root = CommandList(
             title: title, entries: shown, submit: { [weak self] option in self?.choose(option) }, queryAction: search,
             query: Binding(
@@ -152,7 +199,8 @@ private final class SearchPanel: NSPanel {
             ?? .zero
         window.setFrame(
             NSRect(
-                x: screen.midX - size.width / 2, y: screen.midY + 160 - size.height, width: size.width,
+                x: screen.midX - size.width / 2, y: max(screen.minY, min(screen.maxY, screen.midY + 160) - size.height),
+                width: size.width,
                 height: size.height), display: true)
     }
     func advance(_ amount: Int) {
@@ -166,8 +214,10 @@ private final class SearchPanel: NSPanel {
             guard !value.isEmpty else { return }
             close()
             search(value)
-        } else if shown.indices.contains(index) {
-            choose(shown[index])
+        } else {
+            // A Return can arrive before SwiftUI refreshes the filtered list.
+            let matches = options.filter { $0.matches(query) }
+            if matches.indices.contains(index) { choose(matches[index]) }
         }
     }
     private func choose(_ item: CommandChoice?) {

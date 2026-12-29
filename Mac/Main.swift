@@ -9,6 +9,13 @@ enum Keyloom {
         defer { blood_thread_leave() }
         var args = Array(CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("-psn_") })
         #if CAPTURE
+            if args == ["--benchmark"] || args == ["--benchmark", "smoke"] {
+                do { try PanelChecks.benchmark(smoke: args.count == 2) } catch {
+                    FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
+                    exit(1)
+                }
+                return
+            }
             if args.count == 2 && args[0] == "--capture" {
                 do { try CaptureWindows.write(args[1]) } catch {
                     print(error.localizedDescription)

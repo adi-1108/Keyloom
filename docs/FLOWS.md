@@ -13,10 +13,10 @@ Each row connects a visible control to its code path and a way to check it. “M
 | Rule options | Enable, disable, edit, duplicate and remove. A conflicting edit must fail safely. | AppModel, Library · session fixture, stale revision, malformed library and CLI transaction tests |
 | Key remaps | Select model, swap keys, preview a live edit, Keep or wait 15 seconds. Pause, reconnect and quit must restore only owned changes. | Hardware, SidePad · synthetic recovery tests and manual device check |
 | Tap and hold | Tap, hold, layer another keypad press, release, change focus and unplug. | SidePad · gestures fixture, live hold timer, manual USB test |
-| Palettes and Run macro | Open a prefix, click a tile, use an alias, escape or switch apps. Check commands without a shortcut in the menu bar. | Palette, Runtime · native and Blood routing, optional imported replay |
+| Palettes and Run macro | Turn on Use palette. Record a prefix, add a second key or leave it blank. Enable two entries with the same name and scope. Open the prefix, click a tile, use an alias, escape or switch apps. Check commands without a shortcut in the menu bar. | Editor, Palette, Runtime · session, Blood layout, CLI alias test, capture and optional imported replay |
 | Debug and Test target | Preview is read-only. Step runs one real operation. Close cancels. Test missing and ambiguous image matches. | Debugger, Pointer · matcher, coordinate and live window checks. Manual target required |
 | Settings | Open at login, clipboard history, session control, each permission guide, keyboard list, Finder and copy help command. | Editor, Permissions, AgentPort · capture and session tests. Manual login, drag, authentication and restart |
-| Diagnostics | Refresh without claiming a device. Check unknown, granted and denied states. Run the self-test paused, then Test mouse. | Doctor, LiveCheck · CLI privacy, status probes, live keyboard and physical tests |
+| Diagnostics | Refresh without claiming a device. Check unknown, granted and denied states. Run the self-test paused, then Test mouse. Cancel before starting, or confirm and press each physical button within 45 seconds. Choose Start to resume. | Doctor, LiveCheck · CLI privacy, status probes, live keyboard and physical tests |
 
 ## Actions
 

@@ -1,0 +1,38 @@
+namespace keyloom
+
+test "a palette follows the compiled prefix, including equivalent spellings and click actions" {
+    let a = Rule { id:"a",name:"A",kind:"macro",enabled:true,leader:"ctrl+opt+k",trigger:"a",actions:[Action{kind:"wait",value:"100"},Action{kind:"app",value:"com.apple.Notes"}] }
+    let b = a.clone()
+    b.id = "b"
+    b.leader = "opt+ctrl+k"
+    b.trigger = ""
+    let c = a.clone()
+    c.id = "c"
+    c.scope = "com.apple.finder"
+    let doc = Library {version:1, rules:[a,b,c]}
+    let plan = compile(doc)
+    assert plan.error == ""
+    assert plan.bindings[0].featureStep == 2
+    assert plan.bindings[0].paletteOwner == 1
+    assert plan.bindings[1].paletteOwner == 1
+    assert plan.bindings[2].paletteOwner == 3
+    doc.rules[0].enabled = false
+    let reduced = compile(doc)
+    assert reduced.bindings[0].paletteOwner == 0
+    assert reduced.bindings[1].paletteOwner == 2
+}
+
+test "palette fits small screens and balances the last row" {
+    let box = Vec.filled<u64>(6, 0)
+    assert panel_layout(4, 3, 1440, 900, mut box) == 1
+    assert box[0] == 2 && box[1] == 2
+    assert panel_layout(17, 3, 1440, 900, mut box) == 1
+    assert box[0] == 3 && box[1] == 6
+    assert panel_layout(512, 12, 360, 320, mut box) == 1
+    assert box[0] == 1 && box[1] == 512 && box[2] <= 360 && box[3] <= 320
+    assert box[4] > box[3]
+    assert panel_layout(1, 12, 360, 320, mut box) == 1
+    assert box[0] == 1
+    assert panel_layout(0, 2, 1440, 900, mut box) == 0
+    assert panel_layout(99, 2, 100, 60, mut box) == 0
+}

@@ -117,7 +117,8 @@ enum PaletteProbe {
             else { throw Problem("Not ready for the opt-in F16 check.") }
             engine = running.processIdentifier
             let state = try Store().load()
-            let members = state.library.rules.filter { $0.scope.isEmpty && $0.enabled && $0.leader == "f16" }
+            let members =
+                state.palettes.values.first { $0.first?.rule.scope == "" && $0.first?.rule.leader == "f16" } ?? []
             guard let status = LiveStatus.current() else { throw Problem("Open Keyloom first.") }
             guard members.count == 4, status.state == "Paused", status.revision == state.revision,
                 let ref = ProcessInfo.processInfo.environment["KEYLOOM_TEST_SNAPSHOT"]
@@ -138,7 +139,7 @@ enum PaletteProbe {
             else { throw Problem("Source macros changed or F16 is in use.") }
             tap.install(state, scope: "")
             tap.onTrigger = { index in
-                if index >= Router.page { palette.show(members) { _ in palette.hide() } }
+                if index >= Router.page { palette.show(members, revision: state.revision) { _ in palette.hide() } }
             }
             app.setActivationPolicy(.accessory)
             app.finishLaunching()

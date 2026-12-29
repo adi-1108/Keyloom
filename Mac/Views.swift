@@ -44,7 +44,7 @@ func orderedKeys(_ spec: String) -> [String] {
     return modifiers.filter(keys.contains) + keys.filter { !modifiers.contains($0) }
 }
 func shortcutLabel(_ spec: String) -> String { orderedKeys(spec).map(display).joined() }
-private func fullKeyName(_ key: String) -> String {
+func fullKeyName(_ key: String) -> String {
     ["ctrl": "Control", "opt": "Option", "shift": "Shift", "cmd": "Command"][key] ?? display(key)
 }
 
@@ -203,18 +203,24 @@ struct AppIcon: View {
     let id: String
     var size: CGFloat = 18
     private var icon: NSImage? {
+        if unavailable.contains(id) { return nil }
         if let cached = icons[id] { return cached }
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return nil }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else {
+            unavailable.insert(id)
+            return nil
+        }
         let value = NSWorkspace.shared.icon(forFile: url.path)
-        value.size = NSSize(width: 32, height: 32)
+        value.size = NSSize(width: 48, height: 48)
         icons[id] = value
         return value
     }
     var body: some View {
         if let icon {
-            Image(nsImage: icon).resizable().frame(width: size, height: size)
+            Image(nsImage: icon).resizable().interpolation(.high).scaledToFit().frame(width: size, height: size)
+                .accessibilityHidden(true)
         } else {
-            Image(systemName: "app.dashed").foregroundStyle(.secondary).frame(width: size, height: size)
+            Image(systemName: "app.dashed").font(.system(size: size * 0.78)).foregroundStyle(.secondary).frame(
+                width: size, height: size)
         }
     }
 }
@@ -234,7 +240,7 @@ struct Sidebar: View {
                         selected ? Color.accentInk : Color.secondary
                     ).frame(width: 18)
                 } else {
-                    AppIcon(id: app)
+                    AppIcon(id: app, size: 21)
                 }
                 Text(group?.name ?? (app.isEmpty ? section.rawValue : appTitle(app))).font(
                     .system(size: 13, weight: selected ? .semibold : .regular)
@@ -413,8 +419,7 @@ struct Inspector: View {
                         }
                         ForEach(Array(rule.actions.enumerated()), id: \.offset) { i, action in
                             HStack(alignment: .top, spacing: 10) {
-                                Image(systemName: action.icon).foregroundStyle(Color.accentInk).frame(
-                                    width: 18, height: 18)
+                                ActionIcon(action: action, size: 26)
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(action.title).fontWeight(.medium)
                                     if action.kind == "imageClick", let image = try? ReferenceImage(action.value) {
@@ -547,7 +552,12 @@ struct RuleLibrary: View {
     }
     private func row(_ r: Rule) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: r.symbol).font(.system(size: 14)).frame(width: 19)
+            if let action = r.actions.first(where: { $0.kind != "wait" }) ?? r.actions.first {
+                ActionIcon(action: action, size: 23)
+            } else {
+                Image(systemName: r.symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(Color.accentInk)
+                    .frame(width: 23)
+            }
             Text(r.name).font(.system(size: 13, weight: .medium)).lineLimit(1).help(r.name)
             if r.missing != nil {
                 Image(systemName: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange).help(r.detail)
@@ -588,7 +598,11 @@ struct RuleLibrary: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 11) {
                             HStack {
-                                Image(systemName: r.symbol).foregroundStyle(Color.accentInk).font(.title2)
+                                if let action = r.actions.first {
+                                    ActionIcon(action: action, size: 30)
+                                } else {
+                                    Image(systemName: r.symbol).foregroundStyle(Color.accentInk).font(.title2)
+                                }
                                 Spacer()
                                 Label("Use", systemImage: "plus").foregroundStyle(Color.accentInk).font(.callout)
                             }

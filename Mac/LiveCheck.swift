@@ -242,9 +242,10 @@ struct LiveTestView: View {
                     Button("Stop") { check.stop() }
                 } else {
                     if let pad = model.diagnosis?.devices.first(where: { $0.requiresKeypad && $0.connected }) {
-                        Button("Test mouse…") { model.runLiveCheck(device: pad.id) }
+                        Button("Test mouse…") { model.confirmMouseTest(pad.id) }
                             .disabled(
-                                model.canPause || model.diagnosis?.conflicts.isEmpty != true || !model.trusted
+                                model.runningMacro || model.preview != nil || model.diagnosis?.conflicts.isEmpty != true
+                                    || !model.trusted
                                     || !model.posting
                                     || model.inputMonitoring != "granted")
                     }
@@ -253,7 +254,7 @@ struct LiveTestView: View {
             }
             Text(
                 model.canPause
-                    ? "Pause Keyloom before testing."
+                    ? "Pause for the shortcut check. Test mouse will ask before pausing."
                     : "Tests the app without running your macros. The global shortcut needs access and both original tools closed."
             ).font(.callout).foregroundStyle(.secondary)
             if check.testingPad {

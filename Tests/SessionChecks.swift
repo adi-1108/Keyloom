@@ -16,6 +16,33 @@ enum SessionChecks {
         if args.first == "client" {
             exit(CLI.run(Array(args.dropFirst())))
         }
+        if args.isEmpty || args == ["icons"] {
+            let hosts = ["magnific.com", "flow.google.com", "next.frame.io", "github.com", "example.org"]
+            var symbols = Set<String>()
+            for host in hosts {
+                let site = Action(kind: "url", value: "https://" + host + "/?q=example")
+                let icon = ActionIcon(action: site).symbol.0
+                precondition(
+                    symbols.insert(icon).inserted
+                        && NSImage(systemSymbolName: icon, accessibilityDescription: nil) != nil)
+                let entry = Rule(name: "Web", actions: [.make("wait"), site])
+                precondition(CommandChoice.macro(entry) {}.action == site)
+            }
+            print("Website symbols are distinct and available for the palette and search")
+            if args == ["icons"] { return }
+        }
+        var action = Rule.examples[0]
+        guard (try? action.withPalette(true)) == nil else { throw Problem("Accepted a missing palette shortcut.") }
+        action.leader = "f16"
+        precondition((try? action.withPalette(false))?.leader == "" && action.leader == "f16")
+        action.trigger = ""
+        let click = try action.withPalette(true)
+        _ = try Engine.compile(Library(rules: [click]))
+        let choice = CommandChoice.macro(click) {}
+        precondition(choice.leader == "f16" && choice.shortcut.isEmpty)
+        action.alternates = ["n"]
+        let alias = CommandChoice.macro(action) {}
+        precondition(alias.shortcut == "n" && alias.matches("f16 n") && alias.matches("quick"))
         var test = MouseProgress(assigned: [1, 2])
         test.receive(1, false)
         test.receive(3, true)

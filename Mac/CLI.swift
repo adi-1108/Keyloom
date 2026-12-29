@@ -188,9 +188,7 @@ enum CLI {
                         let group: String
                         let members: [String]
                     }
-                    let members = state.library.rules.filter {
-                        $0.enabled && $0.leader == group.leader && $0.scope == group.scope
-                    }
+                    let members = state.palettes[hit - Router.page - 1] ?? []
                     try emit(Page(matched: true, group: group.group, members: members.map(\.id)))
                     return 0
                 }

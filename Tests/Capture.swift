@@ -11,6 +11,11 @@ enum CaptureWindows {
         app.setActivationPolicy(.prohibited)
         app.appearance = NSAppearance(named: .aqua)
         let sample = AppModel(store: Store(directory: root.appendingPathComponent("fixture")), isolated: true)
+        let editorsOnly = ProcessInfo.processInfo.environment["KEYLOOM_EDITOR_ONLY"] != nil
+        if editorsOnly {
+            try PanelChecks.captureEditors(sample, writeImage)
+            return
+        }
         guard sample.rules.first?.matches("Notes") == true, sample.rules.first?.matches("⌃") == true,
             sample.rules.first?.matches("control option n") == true, shortcutLabel("cmd+shift+k") == "⇧⌘K"
         else {
@@ -46,9 +51,9 @@ enum CaptureWindows {
         window.setFrameOrigin(NSPoint(x: -9000, y: -9000))
         window.orderBack(nil)
 
-        func snapshot(_ view: NSView, _ id: String) throws {
+        func writeImage(_ view: NSView, _ id: String) throws {
             view.layoutSubtreeIfNeeded()
-            window.displayIfNeeded()
+            view.window?.displayIfNeeded()
             let frame = view.bounds
             guard let rep = view.bitmapImageRepForCachingDisplay(in: frame) else {
                 throw Problem("Screenshot unavailable.")
@@ -58,6 +63,7 @@ enum CaptureWindows {
             try data.write(to: root.appendingPathComponent(id + ".png"))
             print(id, frame.size)
         }
+        let snapshot = writeImage
         try snapshot(window.contentView!, "library")
         if model !== sample {
             func findTable(_ view: NSView) -> NSTableView? {
@@ -138,15 +144,12 @@ enum CaptureWindows {
             window.setContentSize(s)
             try snapshot(sheet, name)
         }
-        let members = ["Quick note", "Find a file", "Open Calendar", "Search web"].enumerated().map { index, name in
-            Rule(
-                name: name, enabled: true, trigger: ["n", "f", "c", "s"][index], actions: [.make("app")], leader: "f13",
-                group: "Work")
+        if model === sample {
+            try PanelChecks.gallery(snapshot)
+            try PanelChecks.captureEditors(sample, snapshot)
+            try CommandPanel().checkSelection()
+            print("Palette reuse, placement and command search passed")
         }
-        let panel = NSHostingView(rootView: PaletteGrid(members: members) { _ in })
-        window.contentView = panel
-        window.setContentSize(panel.fittingSize)
-        try snapshot(panel, "palette")
         model.select(.settings)
         window.contentView = NSHostingView(rootView: HomeView(model: model))
         window.setContentSize(NSSize(width: 820, height: 560))

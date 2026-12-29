@@ -31,5 +31,5 @@ if [[ "$part" == lint || "$part" == all ]]; then
   xcrun swift-format lint --strict Mac/*.swift Tests/*.swift Resources/Icon.swift
   swiftc -typecheck -warnings-as-errors -swift-version 5 -target arm64-apple-macos15.0 \
     -module-cache-path .build/Modules -parse-as-library -import-objc-header .build/Keyloom.h \
-    -D CAPTURE Tests/Capture.swift Mac/*.swift
+    -D CAPTURE Tests/Capture.swift Tests/PanelChecks.swift Mac/*.swift
 fi

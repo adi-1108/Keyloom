@@ -15,6 +15,8 @@ For a focused check use `python3 -B -m unittest Tests.integration.Contract.test_
 .build/Keyloom-capture.app/Contents/MacOS/Keyloom --capture .build/screens
 ```
 
+See the [sample gallery](SCREENSHOTS.md) and [repeatable benchmark](PERFORMANCE.md). Set `KEYLOOM_EDITOR_ONLY=1` on the capture command to render only the shortcut editor, palette editor and search panel.
+
 The capture app renders real SwiftUI views in an isolated window. Review light and dark views, rule editors, palettes, settings and all three permission sheets. Setting `KEYLOOM_CAPTURE_LIBRARY` to a local library directory exercises the long list, last-row selection, app groups and advanced panels. These extra screenshots may contain private content. Never include them in public artifacts.
 
 With the installed app paused, follow the [switch checklist](../README.md#switch-over-safely). A live pass covers an AppKit shortcut, a process-targeted output, a synthetic global chord and a self-window image when authorized. The separate mouse test requires a press and release on each assigned physical button. Verify real outputs, focus changes, pause, unplug/reconnect and restart with a disposable document. Test login separately. No automated test certifies all third-party apps, hardware or display layouts.
@@ -37,6 +39,6 @@ The performance test reports median and p95 of 100-sequence batch means, with 10
 ## Publication checklist
 
 - Review the [flow map](FLOWS.md), confirm the intended version in Resources/Info.plist and keep the dependency pin and notices together.
-- Confirm the staged tree contains only source, tests, documentation, the workflow and licenses. Exclude imports, keys, app bundles, build products, private reports, screen captures and user profiles.
+- Confirm the staged tree contains only source, tests, documentation, the workflow and licenses. Exclude imports, keys, app bundles, build products, private reports, personal screen captures and user profiles. Only the reviewed sample screenshots and synthetic benchmark belong in this tree.
 - Verify a clean build, check the signature, run the local suite and record any manual checks outstanding. GitHub Actions runs after publication. Treat its outcome as unknown until it completes.
 - Publish only the standalone source repository. It includes Apache 2.0, NOTICE and third-party notices. A downloadable public app requires a separate distribution process, appropriate signing, timestamping and notarization. The local build script signs without a timestamp and has no publishing step.

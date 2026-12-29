@@ -221,6 +221,32 @@ class Contract(unittest.TestCase):
         doc["rules"].append(dict(click, id="bad", leader="", trigger="f13"))
         self.assertIn("conflictId", self.cli("validate", "-", data=doc, status=1))
 
+    def test_palette_uses_compiled_leader_and_scope(self):
+        doc = self.cli("export")
+        base = dict(
+            doc["rules"][0],
+            enabled=True,
+            group="Tools",
+            leader="ctrl+opt+k",
+            trigger="a",
+        )
+        doc["rules"] = [
+            dict(base, id="hidden", enabled=False),
+            base,
+            dict(base, id="alias", leader="opt+ctrl+k", trigger="", alternates=["z"]),
+            dict(base, id="click", trigger=""),
+            dict(base, id="local", scope="com.apple.Notes"),
+        ]
+        self.cli("apply", "-", "--expect", self.cli("status")["revision"], data=doc)
+        self.assertEqual(
+            self.cli("simulate", "ctrl+opt+k")["members"],
+            [base["id"], "alias", "click"],
+        )
+        self.assertEqual(self.cli("simulate", "opt+ctrl+k z")["id"], "alias")
+        self.assertEqual(
+            self.cli("simulate", "ctrl+opt+k", "com.apple.Notes")["members"], ["local"]
+        )
+
     def test_routing(self):
         doc = self.cli("export")
         r = doc["rules"][0]

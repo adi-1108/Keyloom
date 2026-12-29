@@ -8,7 +8,7 @@ out="$PWD/.build"
 bundle="$out/Keyloom.app"
 flags=()
 case "${1:-}" in
-  --capture) bundle="$out/Keyloom-capture.app"; flags+=(-D CAPTURE Tests/Capture.swift);;
+  --capture) bundle="$out/Keyloom-capture.app"; flags+=(-D CAPTURE Tests/Capture.swift Tests/PanelChecks.swift);;
   --cli-only) bundle="$out/Keyloom-cli.app"; flags+=(-D CLI_ONLY);;
   --dev) bundle="$out/Keyloom-dev.app"; flags+=(-D DEVELOPMENT);;
   "") ;;

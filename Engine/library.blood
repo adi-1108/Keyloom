@@ -41,6 +41,9 @@ pub struct Binding {
     id: str
     slot: u64 = 2048
     prefix: u64 = 2048
+    /// One-based indices. Zero means no palette or no action.
+    paletteOwner: u64 = 0
+    featureStep: u64 = 0
     aliases: Vec<u64> = []
     play: u64 = 2048
     source: u64 = 0
@@ -242,8 +245,10 @@ pub fn compile(doc: Library) -> Plan {
                 let leader = chord(keys, r.leader, r.leader != "insert") ?? return reject(r, "Use a shortcut, a function key or Insert to open a group.")
                 b.prefix = leader.slot
                 if r.enabled {
+                    b.paletteOwner = index + 1
                     let entry = "key/${r.scope}/2048/${b.prefix}"
                     if taken.lookup(entry) is .Some(id) {
+                        b.paletteOwner = id + 1
                         let prior = doc.rules[id]
                         if prior.leader == "" || prior.group != r.group { return conflict(r, prior) }
                     } else { taken.insert(move entry, index) }
@@ -269,6 +274,7 @@ pub fn compile(doc: Library) -> Plan {
             let wait: u64 = 0
             for i in 0..r.actions.len() {
                 let a = r.actions[i]
+                if b.featureStep == 0 && a.kind != "wait" { b.featureStep = i + 1 }
                 if pointer_action(a.kind) && r.scope == "" {
                     return reject(r, "Choose a specific app before using pointer actions.")
                 }
@@ -296,6 +302,7 @@ pub fn compile(doc: Library) -> Plan {
                 if wait > 60000 { return reject(r, "Keep the total wait within one minute.") }
                 b.steps.push(move step)
             }
+            if b.featureStep == 0 { b.featureStep = 1 }
         } else { return reject(r, "Choose macro or remap.") }
         if r.enabled {
             if taken.lookup(token) is .Some(id) { return conflict(r, doc.rules[id]) }
