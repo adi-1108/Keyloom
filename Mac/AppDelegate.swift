@@ -12,7 +12,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     private var noticeItem: NSMenuItem!
     private var commands = NSMenuItem(title: "Run macro", action: nil, keyEquivalent: "")
     var menuOnly = false
-    var predecessor: pid_t?
+    var predecessor: (pid: pid_t, ticket: UUID)?
+    private var handoffPort: AgentPort?
+    private var handoffApproved = false
     private var handoff: DispatchSourceProcess?
     private var editorLoaded = false
     private var statusSymbol = ""
@@ -21,11 +23,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Let Launch Services finish launching the replacement before the old
         // session restores its hardware. Only one process may own the listener.
-        if let pid = predecessor, kill(pid, 0) == 0 {
+        if let (pid, ticket) = predecessor {
             guard NSRunningApplication(processIdentifier: pid)?.bundleURL?.path == Bundle.main.bundlePath else {
                 NSApp.terminate(nil)
                 return
             }
+            // A normal Quit or a cancelled close must not revive the app.
+            let gate = AgentPort()
+            do {
+                try gate.listen(ticket: ticket) { [weak self] request in
+                    guard let self, request == ["begin"], !self.handoffApproved else { return .init(accepted: false) }
+                    self.handoffApproved = true
+                    return .init(accepted: true)
+                }
+            } catch {
+                NSApp.terminate(nil)
+                return
+            }
+            handoffPort = gate
             let source = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .main)
             handoff = source
             source.setEventHandler { [weak self] in self?.finishHandoff() }
@@ -44,6 +59,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         guard let handoff else { return }
         handoff.cancel()
         self.handoff = nil
+        handoffPort = nil
+        guard handoffApproved else {
+            NSApp.terminate(nil)
+            return
+        }
         startSession()
     }
 
@@ -51,7 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         if let id = Bundle.main.bundleIdentifier,
             let other = NSRunningApplication.runningApplications(withBundleIdentifier: id)
                 .first(where: {
-                    $0.processIdentifier != getpid() && $0.processIdentifier != predecessor && !$0.isTerminated
+                    $0.processIdentifier != getpid() && $0.processIdentifier != predecessor?.pid && !$0.isTerminated
                 })
         {
             other.activate()
@@ -232,6 +252,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         model.libraryClosed()
         NSApp.hide(nil)
         NSApp.setActivationPolicy(.accessory)
+        if !quitting { model.scheduleMenuBarReturn() }
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         guard model != nil else { return false }

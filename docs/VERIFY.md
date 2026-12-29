@@ -25,7 +25,12 @@ With the installed app paused, follow the [switch checklist](../README.md#switch
 
 Run `bash Tests/check-session.sh idle` for the editor cleanup and restart guards. The fixture keeps all example rules disabled. See the [sampling instructions](PERFORMANCE.md#idle-memory) for the separate memory probe. When comparing results, record the sample count, session age, enabled rules, active mappings and whether a library, palette or chooser has been opened.
 
-For the installed app, use a session with no unsaved work or temporary data you need to keep. Check `./keyloom status`, choose **Keyloom → Restart in Menu Bar**, then check status again. The replacement should have a different PID, the same revision and the same running or paused state. Verify the expected number of mapped devices and that the library is closed. Open the app again, check Diagnostics and close it. A normal close keeps the same PID.
+Start with a disposable, paused development copy. Check the expected bundle ID and use the executable inside that copy for each status query. Test the installed app with its normal mappings only after confirming the paused case.
+
+1. Check `status`. Close the library with the red button or ⌘W. Wait for the replacement to answer. Expect a new PID, the same rule revision, the original running or paused state and the expected number of mapped devices. The replacement has no library window.
+2. Reopen the app, close the library and reopen within one second. Confirm the editor stays open with the same PID. Minimize and hide separately. Neither should trigger a restart.
+3. Enable local agent control in the disposable copy and close the library. Confirm the same PID and session stay available. Reopen and disable control. Verify that active input delays the transition and that a quick recording or recent clipboard data is retained.
+4. Quit during the one-second delay and check that the app stays closed. A waiting replacement must also exit if the previous process quits without approving it. Check **Restart in Menu Bar** separately. Sample memory only after the new PID is stable.
 
 ## Optional import checks
 

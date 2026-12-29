@@ -2,7 +2,7 @@
 
 A local shortcut editor and keyboard remapper for Apple Silicon Macs running macOS 15 or later. Group shortcuts by app, build a palette, automate a sequence, or give a mouse button separate tap and hold actions.
 
-**1.4.1 · Apache 2.0 · Source release**
+**1.4.2 · Apache 2.0 · Source release**
 
 [Use the app](#first-run) · [Permissions](#permissions-and-compatibility) · [Migrate](#switch-over-safely) · [Screenshots](docs/SCREENSHOTS.md) · [Performance](docs/PERFORMANCE.md) · [Agent guide](AGENTS.md) · [Flow map](docs/FLOWS.md) · [Privacy](PRIVACY.md) · [Verification](docs/VERIFY.md)
 
@@ -51,9 +51,11 @@ Open the installed Keyloom from Applications. The six starter rules are off. Sel
 
 ### Keep idle memory low
 
-Choose **Keyloom → Restart in Menu Bar** after editing rules. This briefly restarts the app and restores the saved running or paused state. Keyboard shortcuts and the mouse listener are unavailable during the restart. Open the app again when you want to edit rules. Simply closing the window keeps your current session intact and can retain more memory.
+**Close the library window** with the red button or ⌘W. After one second, Keyloom automatically restarts in the menu bar and restores the saved running or paused state. This frees the editor’s memory. Shortcuts and mouse remaps pause briefly during the switch. Open Keyloom again to edit your rules.
 
-The command is disabled while there is an unsaved draft, an active check or macro, a recording, recent clipboard history, an open chooser, a problem saving the library or an active agent session. Keep the current session if you need those contents. **Open at login** already starts without opening the library.
+- Reopening the window during the delay cancels the restart. Minimizing or hiding the window keeps the editor loaded. **Quit Keyloom** exits completely.
+- Keyloom waits for a busy shortcut, held mouse button or open chooser for up to 90 seconds. It keeps the current session if a restart would discard unsaved work, a Quick recording, recent clipboard history or local agent access. A pending error can also prevent the switch.
+- **Keyloom → Restart in Menu Bar** remains available when it is safe to restart. **Open at login** already starts without opening the library.
 
 To launch a stopped copy directly in menu-bar mode, run
 

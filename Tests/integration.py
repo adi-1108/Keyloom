@@ -68,6 +68,8 @@ class Contract(unittest.TestCase):
             ("--menu-bar",),
             ("--menu-bar", "unused"),
             ("--menu-bar-after-quit", "99999"),
+            ("--menu-bar-after-quit", "99999", "00000000-0000-0000-0000-000000000001"),
+            ("--after-quit", "99999", "00000000-0000-0000-0000-000000000001"),
         ]:
             self.assertIn("error", self.cli(*args, status=1))
 

@@ -77,10 +77,22 @@ enum SessionChecks {
             precondition(!model.canRestartInMenuBar)
             model.draft = nil
             model.activateWindow()
+            precondition(!model.canAutoRestart)
             model.select(.diagnostics)
             precondition(model.diagnosis != nil)
             model.libraryClosed()
-            precondition(model.diagnosis == nil && model.devices.isEmpty)
+            precondition(model.diagnosis == nil && model.devices.isEmpty && model.canAutoRestart)
+            model.agentControl = true
+            precondition(!model.canAutoRestart)
+            model.agentControl = false
+            model.new(false)
+            precondition(!model.canAutoRestart)
+            model.draft = nil
+            let oldClose = model.libraryGeneration
+            model.activateWindow()
+            precondition(!model.canAutoRestart && oldClose != model.libraryGeneration)
+            model.libraryClosed()
+            precondition(model.canAutoRestart && oldClose != model.libraryGeneration)
             model.liveCheck.changed?()
             precondition(model.diagnosis == nil && model.section == .diagnostics)
             model.activateWindow()

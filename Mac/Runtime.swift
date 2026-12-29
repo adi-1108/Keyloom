@@ -90,6 +90,7 @@ final class KeyTap: @unchecked Sendable {
             router.focus(scope)
         }
     }
+    var inputInProgress: Bool { lock.withLock { router.inputInProgress || capture != nil } }
     func dismissPage() { lock.withLock { router.cancelPage() } }
     func isOpen(_ index: Int) -> Bool { lock.withLock { router.activePage == Router.page + index + 1 } }
     func start() throws {

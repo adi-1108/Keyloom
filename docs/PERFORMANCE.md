@@ -29,13 +29,28 @@ Routing uses prebuilt CGEvents in memory. Each sequence checks the dispatch resu
 
 ## Idle memory
 
-Keyloom 1.4.1 can start its menu item, shortcut listener and device mappings without creating the SwiftUI library. Choose **Keyloom → Restart in Menu Bar** after editing. This briefly restarts the app. A normal window close releases the library view and stops hidden diagnostics while preserving the running session. macOS can retain loaded editor frameworks in that process.
+Starting in 1.4.2, closing the library automatically restarts Keyloom in the menu bar when the session can be safely released. The replacement loads the shortcut listener and device mappings without loading the editor. See [close behavior and exceptions](../README.md#keep-idle-memory-low). Both close paths use the same window delegate.
 
 The following observations used the same local library with 167 rules, 135 enabled and 12 mouse mappings. The operating system and Mac were the same as above. The measurements cover one process and use decimal MB. The memory figures come from Darwin's `proc_pid_rusage` counters. The physical footprint is the system's accounting of memory charged to the process. Resident size (RSS) counts pages currently resident, including shared pages. The two counters can move independently.
+
+### Automatic close in 1.4.2
+
+The installed app returned to the menu bar after closing the library with either the red button or **File → Close**. The listener resumed with the same rule revision and all 12 device mappings. We verified the mappings through macOS. These measurements did not exercise the physical switches.
+
+| How the library was closed | Samples | Median physical footprint | Peak physical footprint | Median RSS |
+| --- | ---: | ---: | ---: | ---: |
+| Red button, then window and status inspection | 90 | 28.5 MB | 30.5 MB | 93.9 MB |
+| File → Close, no window or status query during sampling | 120 | 18.9 MB | 29.9 MB | 78.2 MB |
+
+Each run sampled the new process once a second. Sampling began roughly nine seconds after launch in the first run and in the first second of the second run. Physical footprint stayed below 30 MB in 62 of 90 samples in the first run and all 120 in the second. RSS exceeded 30 MB in both runs. Differences in timing and inspection mean these results cannot establish that one close control uses less memory or guarantee a 30 MB ceiling. [View both sets of anonymous byte counts](benchmarks/idle-1.4.2.json).
+
+### Manual restart in 1.4.1
 
 **Both counters stayed under 30 MB for 31 consecutive settled samples** after a restart from the application menu. Over that half-minute, the physical footprint was 17.0 MB and RSS ranged from 20.3 to 25.0 MB. The listener and device mappings were active. This result is specific to this run.
 
 The first two minutes matter. Starting about ten seconds after the final restart, 120 one-second samples showed a 17.0 MB median physical footprint and a 57.3 MB median RSS. RSS peaked at 60.7 MB and fell below 30 MB for the last 13 samples. The separate 31-sample check began about 149 seconds after launch. How quickly macOS reclaims shared pages depends on other activity. [Inspect the anonymous byte counts](benchmarks/idle-1.4.1.json).
+
+### Earlier editor and palette checks
 
 The following shorter checks tracked the editor and palette during development.
 
@@ -48,7 +63,9 @@ The following shorter checks tracked the editor and palette during development.
 
 Each row uses 11 samples one second apart. The F16 row uses the last 11 observations of a 31-sample run, after the 15-second reuse interval. The older session had been running longer. RSS varies with process age and system memory pressure, so these figures cannot establish a consistent RSS reduction or a memory ceiling. Physical footprint stayed under **30 MB** in the two menu-bar samples above. RSS exceeded that threshold early in the session. The full editor has a larger working set. Image matching, large palettes, opt-in clipboard history and other actions can change the result.
 
-To measure your own session, close any active dialogs, choose **Restart in Menu Bar**, and wait for the menu item to return. Let the session settle before measuring. A status query can bring some pages back into memory. In a source checkout run
+### Measure your session
+
+Close any active dialogs, close the library and wait for the menu item to return. Let the session settle before measuring. A status query can bring some pages back into memory. In a source checkout run
 
 ```sh
 pid=$(./keyloom status | python3 -c 'import json, sys; print(json.load(sys.stdin)["live"]["pid"])')

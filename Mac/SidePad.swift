@@ -41,6 +41,7 @@ final class SidePad {
         if let check { check(usage, down) } else { gestures.input(usage, down) }
     }
     private lazy var gestures = PadGestures { [weak self] out, down, flags in self?.post(out, down, flags) }
+    var inputInProgress: Bool { gestures.inputInProgress }
     func focus(_ scope: String) { gestures.focus(scope) }
     private let source = CGEventSource(stateID: .privateState)
 
@@ -147,6 +148,7 @@ final class PadGestures {
     private var scope = ""
     private var pending = [UInt32: DispatchWorkItem]()
     private var layers = [UInt32: CGEventFlags]()
+    var inputInProgress: Bool { !held.isEmpty || !pending.isEmpty || !layers.isEmpty }
     private var held = [UInt32: (Output, CGEventFlags)]()
     private let emit: (Output, Bool, CGEventFlags) -> Void
 

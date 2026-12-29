@@ -63,6 +63,8 @@ final class AppModel: ObservableObject {
     @Published var disconnected: [String] = []
     let liveCheck = LiveCheck()
     private var libraryVisible = false
+    private(set) var libraryGeneration = 0
+    private var automaticRestart: Task<Void, Never>?
     @Published var diagnosis: Doctor?
     @Published var trusted = false
     @Published var screenRecording = false
@@ -509,6 +511,7 @@ final class AppModel: ObservableObject {
         updateStatus()
     }
     func libraryClosed() {
+        cancelAutomaticRestart()
         libraryVisible = false
         liveCheck.stop()
         dismissDebugger()
@@ -520,6 +523,7 @@ final class AppModel: ObservableObject {
     }
     func activateWindow() {
         if !libraryVisible {
+            cancelAutomaticRestart()
             libraryVisible = true
             if section == .diagnostics || section == .settings {
                 devices = Hardware.devices()
@@ -717,6 +721,7 @@ final class AppModel: ObservableObject {
         updateStatus()
     }
     func close() throws {
+        cancelAutomaticRestart()
         agentControl = false
         accessRefresh?.invalidate()
         accessRefresh = nil
@@ -799,39 +804,78 @@ final class AppModel: ObservableObject {
         updateStatus()
     }
     private var relaunching = false
-    var canRestartInMenuBar: Bool {
-        !isolated && !runningMacro && preview == nil && !liveCheck.running && !agentControl
-            && !quick.hasSessionData && clips.recent.isEmpty && !tools.visible && debugging == nil
+    private var canDiscardSession: Bool {
+        !isolated && !agentControl && !quick.hasSessionData && clips.recent.isEmpty
             && draft == nil && groupDraft == nil && permissionGuide == nil && pendingRemoval == nil
             && fileError == nil && deviceError == nil
     }
-    func reopen(menuOnly: Bool = false) {
-        guard !relaunching else { return }
-        if menuOnly {
-            guard canRestartInMenuBar else { return }
-        } else {
-            guard !isolated, !runningMacro, preview == nil, !canPause, !liveCheck.running else { return }
+    var canRestartInMenuBar: Bool {
+        canDiscardSession && !runningMacro && preview == nil && !liveCheck.running
+            && !tools.visible && debugging == nil && !tap.inputInProgress && !hardware.inputInProgress
+    }
+    var canAutoRestart: Bool {
+        !libraryVisible && canRestartInMenuBar && NSApp.modalWindow == nil && attention == nil
+    }
+    private func cancelAutomaticRestart() {
+        libraryGeneration &+= 1
+        automaticRestart?.cancel()
+        automaticRestart = nil
+    }
+    func scheduleMenuBarReturn() {
+        guard !libraryVisible, canDiscardSession else { return }
+        let generation = libraryGeneration
+        automaticRestart?.cancel()
+        automaticRestart = Task { [weak self] in
+            // Allow a quick reopen. Give a held button, macro or chooser time to finish.
+            for _ in 0..<90 {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                guard let self, self.libraryGeneration == generation, self.canDiscardSession else { return }
+                guard self.canAutoRestart, !self.relaunching else { continue }
+                self.reopen(menuOnly: true, closedGeneration: generation)
+                return
+            }
         }
+    }
+    func reopen(menuOnly: Bool = false, closedGeneration: Int? = nil) {
+        func eligible() -> Bool {
+            if let closedGeneration { return closedGeneration == libraryGeneration && canAutoRestart }
+            if menuOnly { return canRestartInMenuBar && NSApp.modalWindow == nil }
+            return !isolated && !runningMacro && preview == nil && !canPause && !liveCheck.running
+        }
+        guard !relaunching, eligible() else { return }
+        if closedGeneration == nil { cancelAutomaticRestart() }
+        let ticket = UUID()
         let config = NSWorkspace.OpenConfiguration()
         config.createsNewApplicationInstance = true
         config.activates = false
-        config.arguments = [menuOnly ? "--menu-bar-after-quit" : "--after-quit", String(getpid())]
+        config.arguments = [menuOnly ? "--menu-bar-after-quit" : "--after-quit", String(getpid()), ticket.uuidString]
         relaunching = true
-        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config) { [weak self] app, error in
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.relaunching = false
-                guard error == nil, let app, !app.isTerminated, app.processIdentifier != getpid(),
-                    app.bundleURL?.path == Bundle.main.bundlePath,
-                    menuOnly
-                        ? self.canRestartInMenuBar
-                        : !self.canPause && !self.runningMacro && !self.liveCheck.running && self.preview == nil
-                else {
-                    self.message = "Could not restart safely. Keyloom is still running."
-                    self.updateStatus()
-                    return
+        Task {
+            defer { relaunching = false }
+            do {
+                let app = try await NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config)
+                guard app.processIdentifier != getpid(), app.bundleURL?.path == Bundle.main.bundlePath else {
+                    throw Problem("Invalid replacement.")
                 }
-                NSApp.terminate(nil)
+                let deadline = ContinuousClock.now + .seconds(3)
+                while !app.isTerminated && ContinuousClock.now < deadline {
+                    guard eligible() else {
+                        app.terminate()
+                        return
+                    }
+                    if let gate = AgentPort.handoffPort(ticket) {
+                        guard AgentPort.authorize(gate) else { break }
+                        NSApp.terminate(nil)
+                        return
+                    }
+                    try await Task.sleep(for: .milliseconds(25))
+                }
+                throw Problem("Replacement did not respond.")
+            } catch {
+                if eligible() {
+                    message = "Could not restart safely. Keyloom is still running."
+                    updateStatus()
+                }
             }
         }
     }

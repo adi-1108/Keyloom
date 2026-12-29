@@ -20,13 +20,23 @@ final class AgentPort {
             .filter { $0.processIdentifier != getpid() && !$0.isTerminated }
     }
     private static func name(_ pid: pid_t) -> CFString { "\(bundleID).\(getuid()).\(pid).agent.v1" as CFString }
-    func listen(_ handle: @escaping ([String]) -> Reply) throws {
+    // A waiting replacement owns a private, single-use port, never a live control endpoint.
+    private static func handoffName(_ ticket: UUID) -> CFString {
+        "\(bundleID).\(getuid()).handoff.\(ticket.uuidString)" as CFString
+    }
+    static func handoffPort(_ ticket: UUID) -> CFMessagePort? {
+        CFMessagePortCreateRemote(nil, handoffName(ticket))
+    }
+    static func authorize(_ port: CFMessagePort) -> Bool {
+        (try? send(["begin"], to: port))?.accepted == true
+    }
+    func listen(ticket: UUID? = nil, _ handle: @escaping ([String]) -> Reply) throws {
         var context = CFMessagePortContext(
             version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil, copyDescription: nil
         )
         guard
             let port = CFMessagePortCreateLocal(
-                nil, Self.name(getpid()),
+                nil, ticket.map(Self.handoffName) ?? Self.name(getpid()),
                 { _, _, raw, context in
                     guard let context, let raw, CFDataGetLength(raw) <= 2048,
                         let request = try? JSONDecoder().decode([String].self, from: raw as Data)
@@ -59,6 +69,13 @@ final class AgentPort {
         else {
             throw Problem("Open one copy of the current Keyloom app first.")
         }
+        let reply = try send(words, to: remote)
+        guard reply.live?.pid == app.processIdentifier else {
+            throw Problem("The running copy changed. Read status again.")
+        }
+        return reply
+    }
+    private static func send(_ words: [String], to remote: CFMessagePort) throws -> Reply {
         let data = try JSONEncoder().encode(words)
         guard data.count <= 2048 else { throw Problem("Command arguments are too long.") }
         var result: Unmanaged<CFData>?
@@ -69,9 +86,6 @@ final class AgentPort {
         }
         let reply = try JSONDecoder().decode(Reply.self, from: raw as Data)
         if let error = reply.error { throw Problem(error) }
-        guard reply.live?.pid == app.processIdentifier else {
-            throw Problem("The running copy changed. Read status again.")
-        }
         return reply
     }
 }

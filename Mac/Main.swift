@@ -25,11 +25,11 @@ enum Keyloom {
             }
         #endif
         let isolated = ProcessInfo.processInfo.environment["KEYLOOM_HOME"] != nil
-        var predecessor: pid_t?
-        if !isolated, args.count == 2, ["--after-quit", "--menu-bar-after-quit"].contains(args[0]),
-            let pid = pid_t(args[1]), pid > 1, pid != getpid()
+        var predecessor: (pid: pid_t, ticket: UUID)?
+        if !isolated, args.count == 3, ["--after-quit", "--menu-bar-after-quit"].contains(args[0]),
+            let pid = pid_t(args[1]), pid > 1, pid != getpid(), let ticket = UUID(uuidString: args[2])
         {
-            predecessor = pid
+            predecessor = (pid, ticket)
             args = args[0] == "--menu-bar-after-quit" ? ["--menu-bar"] : []
         }
         let menuOnly = args == ["--menu-bar"]

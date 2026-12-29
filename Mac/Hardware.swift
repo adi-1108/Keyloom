@@ -90,6 +90,7 @@ final class Hardware {
         let dual: [UInt32: PadGestures.Binding]
     }
     private var pads = [String: Connection]()
+    var inputInProgress: Bool { pads.values.contains { $0.pad.inputInProgress } }
     private let journal: URL
     private let store: Store
     private var owned: [String: [Pair]] = [:]

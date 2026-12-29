@@ -322,6 +322,7 @@ final class Router {
     private var global: [UInt16] = []
     private var local: [UInt16] = []
     private var held = [UInt16](repeating: 0, count: 128)
+    var inputInProgress: Bool { activePage != 0 || held.contains(where: { $0 != 0 }) }
     var hasMacros: Bool { !tables.isEmpty }
 
     func install(_ library: Library, _ plan: [Compiled], scope: String) {
