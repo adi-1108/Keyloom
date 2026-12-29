@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+if [ "$#" -eq 0 ]; then set -- help; fi
+if [ -n "${KEYLOOM_BIN:-}" ]; then exec "$KEYLOOM_BIN" "$@"; fi
+for app in "$HOME/Applications/Keyloom.app" /Applications/Keyloom.app "$here/.build/Keyloom.app"; do
+    bin="$app/Contents/MacOS/Keyloom"
+    if [ -x "$bin" ]; then exec "$bin" "$@"; fi
+done
+echo "Keyloom is unavailable. Install the app or run ./build.sh first." >&2
+exit 1

@@ -1,0 +1,307 @@
+namespace keyloom
+
+@derive(std.Json)
+pub struct Action { kind: str, value: str }
+
+@derive(std.Json)
+pub struct Rule {
+    id: str
+    name: str
+    enabled: bool = false
+    kind: str
+    trigger: str
+    scope: str = ""
+    actions: Vec<Action> = []
+    target: str = ""
+    device: str = ""
+    leader: str = ""
+    group: str = ""
+    columns: u64 = 2
+    alternates: Vec<str> = []
+    menu: bool = false
+    hold: str = ""
+    holdMS: u64 = 0
+}
+
+@derive(std.Json)
+pub struct Library { version: u64, rules: Vec<Rule> }
+
+/// The platform adapter only sees resolved instructions. No parsing during input.
+@derive(std.Json)
+pub struct Step {
+    op: str
+    value: str = ""
+    code: u64 = 0
+    flags: u64 = 0
+    delay: u64 = 0
+}
+
+@derive(std.Json)
+pub struct Binding {
+    id: str
+    slot: u64 = 2048
+    prefix: u64 = 2048
+    aliases: Vec<u64> = []
+    play: u64 = 2048
+    source: u64 = 0
+    destination: u64 = 0
+    heldDestination: u64 = 0
+    holdMS: u64 = 0
+    steps: Vec<Step> = []
+}
+
+@derive(std.Json)
+pub struct Plan {
+    error: str = ""
+    ruleId: str = ""
+    conflictId: str = ""
+    step: u64 = 0
+    bindings: Vec<Binding> = []
+}
+
+priv fn identifier(s: str) -> bool {
+    if s.len() == 0 || s.len() > 200 { return false }
+    for ch in s.chars() {
+        if !(ch >= 'a' && ch <= 'z') && !(ch >= 'A' && ch <= 'Z') &&
+            !(ch >= '0' && ch <= '9') && ch != '-' && ch != '.' && ch != '_' { return false }
+    }
+    true
+}
+
+priv fn bundle(s: str) -> bool {
+    identifier(s) && s.contains(".") && !s.starts_with(".") && !s.ends_with(".") && !s.contains("..")
+}
+
+priv fn valid_device(s: str) -> bool {
+    if s == "" { return true }
+    let p = s.split(":")
+    if p.len() != 2 { return false }
+    for part in p {
+        let n = std.num.parse_u64(part) ?? 65536
+        if n > 65535 || "$n" != part { return false }
+    }
+    true
+}
+
+priv fn chooser(kind: str) -> bool {
+    kind == "history" || kind == "savedClips" || kind == "findMacro" ||
+    kind == "webSearch" || kind == "switchApp" || kind == "switchWindow"
+}
+
+priv fn pointer_action(kind: str) -> bool {
+    kind == "clickAt" || kind == "imageClick" || kind == "dragFrom"
+}
+
+pub fn action_error(keys: [Key], a: Action) -> str {
+    if a.kind == "text" || a.kind == "clipboard" {
+        if a.value.is_empty() || a.value.len() > 4096 || a.value.contains("\0") {
+            return "Enter between 1 and 4096 bytes of text without null characters."
+        }
+    } else if a.kind == "app" {
+        if !bundle(a.value) { return "Choose an app or enter its bundle ID." }
+    } else if a.kind == "previous" {
+        if !a.value.is_empty() { return "The last application has no argument." }
+    } else if a.kind == "filter" {
+        let allowed = ["Lowercase","Capitalize","TitleCase","LowercaseFirst","Uppercase","UppercaseFirst",
+            "RemoveStyles","Rotate180","RotateCW","RotateCCW","FlipHorizontal","FlipVertical","ScaleTo","SetDPI","display","ocr","translate"]
+        for op in allowed { if op == a.value { return "" } }
+        return "Choose a supported clipboard filter."
+    } else if chooser(a.kind) {
+        if !a.value.is_empty() { return "This command takes no arguments." }
+    } else if a.kind == "quick" {
+        if (try chord(keys, a.value, true)).is_err() { return "Record a shortcut to play the quick recording." }
+    } else if pointer_action(a.kind) {
+        let fields = a.value.split(",")
+        let count: u64 = if a.kind == "dragFrom" { 2 } else if a.kind == "clickAt" { 3 } else { 4 }
+        if fields.len() != count { return "Check the pointer coordinates." }
+        for k in 0..2 {
+            let n = std.num.parse_u64(fields[k]) ?? 65536
+            if n > 32767 { return "Check the pointer coordinates." }
+        }
+        if count == 3 {
+            let clicks = std.num.parse_u64(fields[2]) ?? 0
+            if clicks == 0 || clicks > 3 { return "Choose one to three clicks." }
+        }
+        if count == 4 {
+            let fuzz = std.num.parse_u64(fields[2]) ?? 100
+            if fuzz > 30 || fields[3].len() < 16 || fields[3].len() > 65536 { return "Check the reference image and tolerance." }
+        }
+    } else if a.kind == "url" || a.kind == "chrome" {
+        let url = a.value
+        let start: u64 = if url.starts_with("https://") { 8 } else if url.starts_with("http://") { 7 } else { 0 }
+        if start == 0 || url.len() <= start || url.len() > 2048 ||
+            url.byte(start) == '/' || url.byte(start) == '?' || url.byte(start) == '#' ||
+            url.contains(" ") || url.contains("\\") {
+            return "Enter a complete http:// or https:// address."
+        }
+        let authority = true
+        for i in start..url.len() {
+            let ch = url.byte(i)
+            if ch < 32 || ch == 127 { return "Remove control characters from the address." }
+            if ch == '/' || ch == '?' || ch == '#' { authority = false }
+            if authority && ch == '@' { return "Use a web address without login details." }
+        }
+    } else if a.kind == "key" {
+        if (try chord(keys, a.value, false)).is_err() { return "Record a key or shortcut to press." }
+    } else if a.kind == "wait" {
+        let ms = std.num.parse_u64(a.value) ?? 0
+        if ms == 0 || ms > 30000 { return "Wait for 1 to 30,000 milliseconds." }
+    } else {
+        return "Choose an action: open app, open URL, type text, press key or wait."
+    }
+    ""
+}
+
+priv fn instruction(keys: [Key], a: Action) -> Step {
+    if a.kind == "key" {
+        let c = chord(keys, a.value, false) ?? Chord { code: 0, flags: 0, slot: 0 }
+        return Step { op: "key", code: c.code, flags: c.flags }
+    }
+    if a.kind == "wait" { return Step { op: "wait", delay: std.num.parse_u64(a.value) ?? 0 } }
+    Step { op: a.kind.clone(), value: a.value.clone() }
+}
+
+priv fn reject(r: Rule, reason: str) -> Plan {
+    Plan { error: "${r.name} · $reason", ruleId: r.id.clone() }
+}
+
+priv fn conflict(r: Rule, prior: Rule) -> Plan {
+    let p = reject(r, "Already assigned to “${prior.name}”. Change the trigger or turn that rule off.")
+    p.conflictId = prior.id.clone()
+    p
+}
+
+priv fn output_usage(keys: [Key], target: str) -> u64 {
+    if target.starts_with("button") {
+        for n in 4..33 {
+            if target == "button$n" { return 0x900000000 + n }
+        }
+        return 0
+    }
+    let dst = key(keys, target) ?? return 0
+    0x700000000 + dst.usage
+}
+
+pub fn compile(doc: Library) -> Plan {
+    if doc.version != 1 { return Plan { error: "Expected library version 1." } }
+    if doc.rules.len() > 512 { return Plan { error: "A library holds up to 512 rules." } }
+    let result = Plan {}
+    let keys = catalog()
+    let ids = Set.new<str>()
+    let taken = Map.new<str, u64>()
+    let any_device = Map.new<str, u64>()
+    for index in 0..doc.rules.len() {
+        let r = doc.rules[index]
+        if !identifier(r.id) || !ids.insert(r.id.clone()) {
+            return Plan { error: "Use unique rule IDs containing letters, numbers, dots, underscores or hyphens." }
+        }
+        if r.name.trim().is_empty() || r.name.len() > 160 { return Plan { error: "Give each rule a short name." } }
+        let b = Binding { id: r.id.clone() }
+        let token: str = ""
+        if r.columns < 1 || r.columns > 12 || r.group.len() > 200 || r.alternates.len() > 12 {
+            return reject(r, "Check the group name, column count or alternate keys.")
+        }
+        if r.hold != "" {
+            if r.kind != "remap" || r.device == "" { return reject(r, "Tap and hold needs a specific mouse keypad.") }
+            if r.holdMS < 100 || r.holdMS > 1000 { return reject(r, "Choose a hold time from 100 to 1000 ms.") }
+            b.heldDestination = output_usage(keys, r.hold)
+            if b.heldDestination == 0 || r.hold == r.target { return reject(r, "Choose a distinct hold output.") }
+            b.holdMS = r.holdMS
+        } else if r.holdMS != 0 {
+            return reject(r, "Choose a hold output or remove the hold time.")
+        }
+        if r.kind == "remap" {
+            if r.leader != "" || !r.alternates.is_empty() { return reject(r, "A remap uses a single physical key.") }
+            if !r.actions.is_empty() { return reject(r, "Remove macro actions from this remap.") }
+            if r.scope != "" && (r.hold == "" || !bundle(r.scope)) { return reject(r, "Only a tap and hold rule can target a specific app on a keypad.") }
+            if !valid_device(r.device) { return reject(r, "Choose a keyboard or use vendor:product in decimal.") }
+            let src = key(keys, r.trigger) ?? return reject(r, "Choose the original key.")
+            b.source = 0x700000000 + src.usage
+            b.destination = output_usage(keys, r.target)
+            if b.destination == 0 { return reject(r, "Choose a replacement key or mouse button 4–32.") }
+            if b.destination >= 0x900000000 && r.device == "" { return reject(r, "Select a mouse with a dedicated keypad.") }
+            if b.destination == b.source && r.hold == "" { return reject(r, "Choose two different keys.") }
+            let prefix = "hid/${r.trigger}/"
+            token = "$prefix${r.device}"
+            if r.enabled {
+                if r.device == "" {
+                    if any_device.lookup(prefix) is .Some(id) { return conflict(r, doc.rules[id]) }
+                } else if taken.lookup(prefix) is .Some(id) {
+                    return conflict(r, doc.rules[id])
+                }
+                any_device.insert(prefix.clone(), index)
+            }
+        } else if r.kind == "macro" || r.kind == "command" {
+            if r.target != "" || r.device != "" { return reject(r, "Remove the hardware target and device from this macro.") }
+            if r.scope != "" && !bundle(r.scope) { return reject(r, "Choose an app or use All apps.") }
+            token = "manual/${r.id}"
+            if r.kind == "command" && (r.trigger != "" || r.leader != "" || !r.alternates.is_empty()) {
+                return reject(r, "A menu command cannot have a shortcut.")
+            }
+            if r.leader != "" {
+                let leader = chord(keys, r.leader, r.leader != "insert") ?? return reject(r, "Use a shortcut, a function key or Insert to open a group.")
+                b.prefix = leader.slot
+                if r.enabled {
+                    let entry = "key/${r.scope}/2048/${b.prefix}"
+                    if taken.lookup(entry) is .Some(id) {
+                        let prior = doc.rules[id]
+                        if prior.leader == "" || prior.group != r.group { return conflict(r, prior) }
+                    } else { taken.insert(move entry, index) }
+                }
+            }
+            if r.kind == "macro" && (r.trigger != "" || r.leader == "") {
+                let c = chord(keys, r.trigger, r.leader == "") ?? return reject(r, "Record a shortcut with Command, Option or Control, or use F1–F20.")
+                if b.prefix != 2048 && c.slot == 53 { return reject(r, "Escape is reserved for closing a palette.") }
+                b.slot = c.slot
+                token = "key/${r.scope}/${b.prefix}/${b.slot}"
+            }
+            for alternate in r.alternates {
+                let alt = chord(keys, alternate, r.leader == "") ?? return reject(r, "Check the alternate shortcut.")
+                if b.prefix != 2048 && alt.slot == 53 { return reject(r, "Escape is reserved for closing a palette.") }
+                b.aliases.push(alt.slot)
+                if r.enabled {
+                    let alias = "key/${r.scope}/${b.prefix}/${alt.slot}"
+                    if taken.lookup(alias) is .Some(id) { return conflict(r, doc.rules[id]) }
+                    taken.insert(move alias, index)
+                }
+            }
+            if r.actions.is_empty() || r.actions.len() > 32 { return reject(r, "Add between 1 and 32 actions.") }
+            let wait: u64 = 0
+            for i in 0..r.actions.len() {
+                let a = r.actions[i]
+                if pointer_action(a.kind) && r.scope == "" {
+                    return reject(r, "Choose a specific app before using pointer actions.")
+                }
+                if (chooser(a.kind) || a.kind == "quick") && r.actions.len() != 1 {
+                    return reject(r, "Give this interactive command its own rule.")
+                }
+                if a.kind == "quick" {
+                    if r.kind != "macro" || r.leader != "" { return reject(r, "Recording needs a direct shortcut.") }
+                    let c = chord(keys, a.value, true) ?? return reject(r, "Choose a playback shortcut.")
+                    b.play = c.slot
+                    if r.enabled {
+                        let play = "key/${r.scope}/2048/${b.play}"
+                        if taken.lookup(play) is .Some(id) { return conflict(r, doc.rules[id]) }
+                        taken.insert(move play, index)
+                    }
+                }
+                let error = action_error(keys, a)
+                if error != "" {
+                    let plan = reject(r, "Step ${i + 1}. $error")
+                    plan.step = i + 1
+                    return plan
+                }
+                let step = instruction(keys, a)
+                wait += step.delay
+                if wait > 60000 { return reject(r, "Keep the total wait within one minute.") }
+                b.steps.push(move step)
+            }
+        } else { return reject(r, "Choose macro or remap.") }
+        if r.enabled {
+            if taken.lookup(token) is .Some(id) { return conflict(r, doc.rules[id]) }
+            taken.insert(move token, index)
+        }
+        result.bindings.push(move b)
+    }
+    result
+}

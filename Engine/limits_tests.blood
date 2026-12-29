@@ -1,0 +1,48 @@
+namespace keyloom
+
+/// Guard the matcher itself. Setup, assertions, and the macOS adapter are outside this budget.
+@budget(max_heap_allocs: 0, max_buffer_copies: 0)
+priv fn event_sequence(global: [u16], local: [u16], mut held: [u16]) -> bool {
+    let hit = route(global, local, mut held, 40, 2, 0)
+    let repeat_hit = route(global, local, mut held, 40, 2, 1)
+    let up = route(global, local, mut held, 40, 0, 2)
+    let miss = route(global, local, mut held, 41, 0, 0)
+    hit == 8 && repeat_hit == -1 && up == -1 && miss == 0
+}
+
+test "shortcut matching uses no Blood heap allocations or buffer copies" {
+    let global = Vec.filled<u16>(2048, 0)
+    let local = Vec.filled<u16>(2048, 0)
+    let held = Vec.filled<u16>(128, 0)
+    global[296] = 2
+    local[296] = 8
+    assert event_sequence(global, local, mut held)
+}
+
+test "same hardware source on distinct keyboards is allowed but overlaps are rejected" {
+    let one = Rule { id: "one", name: "A", enabled: true, kind: "remap", trigger: "caps", target: "escape", device: "10:2" }
+    let two = one.clone()
+    two.id = "two"
+    two.device = "10:3"
+    let doc = Library { version: 1, rules: [one.clone(), two] }
+    assert compile(doc).error == ""
+    doc.rules[0].device = ""
+    assert compile(doc).error != ""
+    doc.rules[0].device = "10:3"
+    doc.rules[1].device = ""
+    assert compile(doc).error != ""
+    doc.rules[1].device = "0001:1234"
+    assert compile(doc).error != ""
+}
+
+test "the same chord in two apps works but an active duplicate is rejected" {
+    let r = Rule { id: "one", name: "A", enabled: true, kind: "macro", trigger: "opt+cmd+7", scope: "com.apple.Notes", actions: [Action { kind: "key", value: "cmd+n" }] }
+    let other = r.clone()
+    other.id = "two"
+    other.scope = "com.apple.mail"
+    other.trigger = "cmd+opt+7"
+    let doc = Library { version: 1, rules: [r.clone(), other] }
+    assert compile(doc).error == ""
+    doc.rules[1].scope = "com.apple.Notes"
+    assert compile(doc).error != ""
+}

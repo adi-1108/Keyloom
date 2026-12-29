@@ -1,0 +1,32 @@
+namespace keyloom
+
+@derive(Copy, Eq, std.Json)
+pub struct Pair { src: u64, dst: u64 }
+@derive(std.Json)
+pub struct Change { current: Vec<Pair>, owned: Vec<Pair>, wanted: Vec<Pair> }
+@derive(std.Json)
+pub struct Update { error: str = "", merged: Vec<Pair> = [], owned: Vec<Pair> = [] }
+
+/// Only a pair we actually installed and which hasn't been changed is ours to remove.
+pub fn reconcile(change: Change) -> Update {
+    let update = Update {}
+    let foreign = Map.new<u64, u64>()
+    for pair in change.current {
+        if !change.owned.contains(pair) {
+            if foreign.contains(pair.src) { return Update { error: "The keyboard has duplicate mappings from another tool." } }
+            foreign.insert(pair.src, pair.dst)
+            update.merged.push(pair)
+        }
+    }
+    for pair in change.wanted {
+        if foreign.lookup(pair.src) is .Some(dst) {
+            if dst != pair.dst {
+                return Update { error: "Another tool already maps this key. Its settings were left intact." }
+            }
+        } else {
+            update.merged.push(pair)
+            update.owned.push(pair)
+        }
+    }
+    update
+}

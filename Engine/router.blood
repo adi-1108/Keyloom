@@ -1,0 +1,22 @@
+namespace keyloom
+
+/// Return a one-based rule index, 0 to pass, -1 to consume without firing.
+/// The only state here is which of our configured shortcuts still needs a key-up.
+pub fn route(global: [u16], local: [u16], mut held: [u16], code: u64, flags: u64, phase: u64) -> i32 {
+    if code >= 128 || code >= held.len() || flags >= 16 || phase > 2 { return 0 }
+    if phase != 0 {
+        if held[code] == 0 { return 0 }
+        if phase == 2 { held[code] = 0 }
+        return -1
+    }
+    let slot = flags * 128 + code
+    let hit: u16 = if slot < local.len() { local[slot] } else { 0 }
+    if hit == 0 && slot < global.len() { hit = global[slot] }
+    held[code] = hit
+    hit.to_i32()
+}
+
+@export("kl_route")
+pub fn dispatch(global: [u16], local: [u16], mut held: [u16], code: u64, flags: u64, phase: u64) -> i32 {
+    route(global, local, mut held, code, flags, phase)
+}

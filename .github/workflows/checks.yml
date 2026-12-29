@@ -1,0 +1,29 @@
+name: macOS checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned Blood compiler
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          mkdir -p "$RUNNER_TEMP/blood"
+          cd "$RUNNER_TEMP/blood"
+          curl -fsSL --retry 3 https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-macos-arm64.tar.gz -o compiler.tar.gz
+          echo "d057a989731a975d68da322a5cee546b72dff5a0553ae9a7df0bf3cdbe2bf028  compiler.tar.gz" | shasum -a 256 -c -
+          tar -xzf compiler.tar.gz
+          echo "BLOOD_BIN=$PWD/blood" >> "$GITHUB_ENV"
+      - name: Install check tools
+        run: |
+          python3 -m venv "$RUNNER_TEMP/verify"
+          "$RUNNER_TEMP/verify/bin/python" -m pip install "jsonschema>=4.18,<5" "ruff>=0.10,<1"
+          echo "$RUNNER_TEMP/verify/bin" >> "$GITHUB_PATH"
+      - name: Verify source
+        run: bash Tests/verify.sh

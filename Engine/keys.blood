@@ -1,0 +1,158 @@
+namespace keyloom
+
+/// Mac virtual key code and USB HID keyboard-page usage, both by physical position.
+@derive(std.Json)
+pub struct Key { name: str, code: u64, usage: u64 }
+
+priv fn k(name: str, code: u64, usage: u64) -> Key {
+    Key { name: name.clone(), code, usage }
+}
+
+pub fn catalog() -> Vec<Key> {
+    [
+        k("a", 0, 4),
+        k("s", 1, 22),
+        k("d", 2, 7),
+        k("f", 3, 9),
+        k("h", 4, 11),
+        k("g", 5, 10),
+        k("z", 6, 29),
+        k("x", 7, 27),
+        k("c", 8, 6),
+        k("v", 9, 25),
+        k("iso", 10, 100),
+        k("b", 11, 5),
+        k("q", 12, 20),
+        k("w", 13, 26),
+        k("e", 14, 8),
+        k("r", 15, 21),
+        k("y", 16, 28),
+        k("t", 17, 23),
+        k("1", 18, 30),
+        k("2", 19, 31),
+        k("3", 20, 32),
+        k("4", 21, 33),
+        k("6", 22, 35),
+        k("5", 23, 34),
+        k("equal", 24, 46),
+        k("9", 25, 38),
+        k("7", 26, 36),
+        k("minus", 27, 45),
+        k("8", 28, 37),
+        k("0", 29, 39),
+        k("rightBracket", 30, 48),
+        k("o", 31, 18),
+        k("u", 32, 24),
+        k("leftBracket", 33, 47),
+        k("i", 34, 12),
+        k("p", 35, 19),
+        k("return", 36, 40),
+        k("l", 37, 15),
+        k("j", 38, 13),
+        k("quote", 39, 52),
+        k("k", 40, 14),
+        k("semicolon", 41, 51),
+        k("backslash", 42, 49),
+        k("comma", 43, 54),
+        k("slash", 44, 56),
+        k("n", 45, 17),
+        k("m", 46, 16),
+        k("period", 47, 55),
+        k("tab", 48, 43),
+        k("space", 49, 44),
+        k("grave", 50, 53),
+        k("delete", 51, 42),
+        k("escape", 53, 41),
+        k("rightCmd", 54, 231),
+        k("leftCmd", 55, 227),
+        k("leftShift", 56, 225),
+        k("caps", 57, 57),
+        k("leftOpt", 58, 226),
+        k("leftCtrl", 59, 224),
+        k("rightShift", 60, 229),
+        k("rightOpt", 61, 230),
+        k("rightCtrl", 62, 228),
+        k("f17", 64, 108),
+        k("keypadPeriod", 65, 99),
+        k("keypadMultiply", 67, 85),
+        k("keypadPlus", 69, 87),
+        k("keypadClear", 71, 83),
+        k("keypadDivide", 75, 84),
+        k("keypadEnter", 76, 88),
+        k("keypadMinus", 78, 86),
+        k("f18", 79, 109),
+        k("f19", 80, 110),
+        k("keypadEqual", 81, 103),
+        k("keypad0", 82, 98),
+        k("keypad1", 83, 89),
+        k("keypad2", 84, 90),
+        k("keypad3", 85, 91),
+        k("keypad4", 86, 92),
+        k("keypad5", 87, 93),
+        k("keypad6", 88, 94),
+        k("keypad7", 89, 95),
+        k("f20", 90, 111),
+        k("keypad8", 91, 96),
+        k("keypad9", 92, 97),
+        k("f5", 96, 62),
+        k("f6", 97, 63),
+        k("f7", 98, 64),
+        k("f3", 99, 60),
+        k("f8", 100, 65),
+        k("f9", 101, 66),
+        k("f11", 103, 68),
+        k("f13", 105, 104),
+        k("f16", 106, 107),
+        k("f14", 107, 105),
+        k("f10", 109, 67),
+        k("f12", 111, 69),
+        k("f15", 113, 106),
+        k("insert", 114, 73),
+        k("home", 115, 74),
+        k("pageUp", 116, 75),
+        k("forwardDelete", 117, 76),
+        k("f4", 118, 61),
+        k("end", 119, 77),
+        k("f2", 120, 59),
+        k("pageDown", 121, 78),
+        k("f1", 122, 58),
+        k("left", 123, 80),
+        k("right", 124, 79),
+        k("down", 125, 81),
+        k("up", 126, 82),
+    ]
+}
+
+pub fn key(keys: [Key], name: str) -> Key fails { NotFound } {
+    for item in keys {
+        if item.name == name { return item.clone() }
+    }
+    fail NotFound {}
+}
+
+@derive(Copy, std.Json)
+pub struct Chord { code: u64, flags: u64, slot: u64 }
+
+/// Modifier bits in order from low to high: Command, Option, Control, Shift.
+pub fn chord(keys: [Key], spec: str, trigger: bool) -> Chord fails { NotFound } {
+    let parts = spec.split("+")
+    if parts.is_empty() || parts.len() > 5 { fail NotFound {} }
+    let flags: u64 = 0
+    let last = parts.len() - 1
+    for i in 0..last {
+        let bit: u64 = match parts[i] {
+            "cmd" => 1,
+            "opt" => 2,
+            "ctrl" => 4,
+            "shift" => 8,
+            _ => fail NotFound {},
+        }
+        if (bit & flags) != 0 { fail NotFound {} }
+        flags |= bit
+    }
+    let item = key(keys, parts[last])?
+    if item.usage >= 224 || item.name == "caps" { fail NotFound {} }
+    let function = (item.usage >= 58 && item.usage <= 69) || (item.usage >= 104 && item.usage <= 111)
+    if trigger && !function && (flags & 7) == 0 { fail NotFound {} }
+    Chord { code: item.code, flags, slot: flags * 128 + item.code }
+}

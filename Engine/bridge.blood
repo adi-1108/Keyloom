@@ -1,0 +1,30 @@
+namespace keyloom
+
+pub fn process(op: u64, data: str) -> str {
+    if op == 0 { return std.json.encode(catalog()) }
+    if op == 1 {
+        let doc = std.json.decode<Library>(data) ?? return std.json.encode(Plan { error: "Invalid rule library. Check the JSON fields and types." })
+        return std.json.encode(compile(doc))
+    }
+    if op == 2 {
+        let req = std.json.decode<Change>(data) ?? return std.json.encode(Update { error: "Invalid hardware mappings." })
+        return std.json.encode(reconcile(req))
+    }
+    if op == 3 || op == 4 {
+        let c = chord(catalog(), data, op == 3) ?? return "{}"
+        return std.json.encode(c)
+    }
+    ""
+}
+
+/// Caller owns both buffers. Return required output size on a short write.
+@export("kl_process")
+pub fn request(op: u64, input: [u8], mut output: [u8]) -> u64 {
+    if input.len() > 1048576 { return 0 }
+    let data = std.text.from_utf8_slice(input) ?? return 0
+    let s = process(op, data)
+    if s.len() <= output.len() {
+        for i in 0..s.len() { output[i] = s.byte(i) }
+    }
+    s.len()
+}

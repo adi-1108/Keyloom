@@ -1,0 +1,91 @@
+namespace keyloom
+
+test "physical keys have both a macOS keycode and a hardware usage" {
+    let keys = catalog()
+    let caps = key(keys, "caps")?
+    assert caps.code == 57
+    assert caps.usage == 57
+    assert key(keys, "escape")?.usage == 41
+    assert key(keys, "f13")?.code == 105
+    assert key(keys, "rightCmd")?.usage == 231
+    let names = Set.new<str>()
+    let codes = Set.new<u64>()
+    let usages = Set.new<u64>()
+    for k in keys {
+        assert names.insert(k.name.clone())
+        assert codes.insert(k.code)
+        assert usages.insert(k.usage)
+    }
+}
+
+test "shortcuts are normalized and unmodified typing is protected" {
+    let keys = catalog()
+    let a = chord(keys, "shift+cmd+k", true)?
+    assert a.slot == chord(keys, "cmd+shift+k", true)?.slot
+    assert a.code == 40
+    assert a.flags == 9
+    assert (try chord(keys, "shift+k", true)).is_err()
+    assert (try chord(keys, "cmd+cmd+k", true)).is_err()
+    assert (try chord(keys, "cmd+caps", true)).is_err()
+    assert (try chord(keys, "f17", true)).is_ok()
+    assert (try chord(keys, "return", false)).is_ok()
+}
+
+test "macro state follows down repeat release even across app changes" {
+    let table = Vec.filled<u16>(2048, 0)
+    table[40 + 128] = 4
+    let held = Vec.filled<u16>(128, 0)
+    let empty: Vec<u16> = []
+    assert route(table, empty, mut held, 40, 1, 0) == 4
+    assert route(table, empty, mut held, 40, 1, 1) == -1
+    assert route(empty, empty, mut held, 40, 0, 2) == -1
+    assert route(empty, empty, mut held, 40, 0, 2) == 0
+    assert route(table, empty, mut held, 40, 1, 1) == 0
+    assert route(table, empty, mut held, 500, 1, 0) == 0
+}
+
+test "scoped shortcut wins and falls back to the global binding" {
+    let global = Vec.filled<u16>(2048, 0)
+    let local = Vec.filled<u16>(2048, 0)
+    global[161] = 1
+    global[162] = 2
+    local[161] = 3
+    let held = Vec.filled<u16>(128, 0)
+    assert route(global, local, mut held, 33, 1, 0) == 3
+    assert route(global, local, mut held, 34, 1, 0) == 2
+}
+
+test "compile validates even disabled rules and rejects duplicate enabled triggers" {
+    let r = Rule { id: "one", name: "Test", enabled: true, kind: "macro", trigger: "cmd+k", actions: [Action { kind: "text", value: "好" }] }
+    let r2 = r.clone()
+    r2.id = "two"
+    let doc = Library { version: 1, rules: [r.clone(), r2] }
+    assert compile(doc).error.contains("assigned to “Test”")
+    assert compile(doc).conflictId == "one"
+    doc.rules[1].enabled = false
+    assert compile(doc).error == ""
+    doc.rules[1].actions[0].kind = "shell"
+    assert compile(doc).error != ""
+}
+
+test "remap compilation is device aware and rejects identity maps" {
+    let r = Rule { id: "caps", name: "Escape", enabled: true, kind: "remap", trigger: "caps", target: "escape" }
+    let doc = Library { version: 1, rules: [r] }
+    let plan = compile(doc)
+    assert plan.error == ""
+    assert plan.bindings[0].source == 0x700000039
+    assert plan.bindings[0].destination == 0x700000029
+    doc.rules[0].target = "caps"
+    assert compile(doc).error != ""
+}
+
+test "app launches and URLs are constrained and waits bounded" {
+    let keys = catalog()
+    assert action_error(keys, Action { kind: "url", value: "file:///tmp" }) != ""
+    assert action_error(keys, Action { kind: "url", value: "https://apple.com" }) == ""
+    assert action_error(keys, Action { kind: "url", value: "https://name:pass@example.org" }) != ""
+    assert action_error(keys, Action { kind: "url", value: "https://example.org/@me" }) == ""
+    assert action_error(keys, Action { kind: "app", value: "com.apple.Notes" }) == ""
+    assert action_error(keys, Action { kind: "wait", value: "600000" }) != ""
+    assert action_error(keys, Action { kind: "wait", value: "300" }) == ""
+}

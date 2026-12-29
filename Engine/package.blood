@@ -1,0 +1,5 @@
+Package {
+    name: "keyloom",
+    toolchain: "0.0.26",
+    ffi: Ffi { symbols: ["kl_*"] },
+}

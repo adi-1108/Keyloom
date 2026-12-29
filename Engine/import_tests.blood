@@ -1,0 +1,79 @@
+namespace keyloom
+
+test "a leader can route plain keys without capturing ordinary typing" {
+    let a = Rule { id:"a", name:"One", kind:"macro", enabled:true, leader:"f13", trigger:"a", actions:[Action { kind:"key", value:"cmd+w" }] }
+    let doc = Library { version:1, rules:[a] }
+    let plan = compile(doc)
+    assert plan.error == ""
+    assert plan.bindings[0].prefix == 105
+    assert plan.bindings[0].slot == 0
+    doc.rules[0].leader = ""
+    assert compile(doc).error != ""
+    doc.rules[0].leader = "a"
+    assert compile(doc).error != ""
+    doc.rules[0].leader = "insert"
+    doc.rules[0].trigger = ""
+    assert compile(doc).error == ""
+}
+
+test "device button output is scoped and distinct from a keyboard usage" {
+    let r = Rule { id:"side", name:"Side", kind:"remap", enabled:true, trigger:"8", target:"button8", device:"1:2" }
+    let doc = Library { version:1, rules:[r] }
+    let plan = compile(doc)
+    assert plan.error == ""
+    assert plan.bindings[0].destination == 0x900000008
+    doc.rules[0].device = ""
+    assert compile(doc).error != ""
+    doc.rules[0].target = "button0"
+    assert compile(doc).error != ""
+}
+test "quick record and replay reserve separate slots" {
+    let r = Rule { id:"q", name:"Quick", kind:"macro", enabled:true, trigger:"ctrl+f1", actions:[Action{kind:"quick",value:"opt+f1"}] }
+    let doc = Library {version:1, rules:[r]}
+    let plan = compile(doc)
+    assert plan.error == ""
+    assert plan.bindings[0].play == 378
+    doc.rules[0].actions[0].value = "ctrl+f1"
+    assert compile(doc).error != ""
+    doc.rules[0].actions[0] = Action{kind:"maestro",value:"old"}
+    assert compile(doc).error != ""
+}
+test "pointer actions require an app and validated parameters" {
+    let r = Rule { id:"mouse",name:"Drag",kind:"macro",trigger:"f14",actions:[Action{kind:"dragFrom",value:"200,200"}] }
+    let doc = Library {version:1,rules:[r]}
+    assert compile(doc).error != ""
+    doc.rules[0].scope = "org.test.Editor"
+    assert compile(doc).error == ""
+    doc.rules[0].actions[0].value = "bad"
+    assert compile(doc).error != ""
+}
+
+test "tap and hold must be distinct and limited to a device" {
+    let r = Rule { id:"pad", name:"Thumb", kind:"remap", enabled:true, trigger:"1", target:"f16", hold:"leftShift", holdMS:225, device:"1:2", scope:"test.editor" }
+    let doc = Library { version:1, rules:[r] }
+    let plan = compile(doc)
+    assert plan.error == ""
+    assert plan.bindings[0].heldDestination == 0x7000000e1
+    assert plan.bindings[0].holdMS == 225
+    doc.rules[0].hold = "button8"
+    assert compile(doc).bindings[0].heldDestination == 0x900000008
+    doc.rules[0].hold = "f16"
+    assert compile(doc).error != ""
+    doc.rules[0].hold = "leftCtrl"
+    doc.rules[0].device = ""
+    assert compile(doc).error != ""
+    doc.rules[0].device = "1:3"
+    doc.rules[0].holdMS = 50
+    assert compile(doc).error != ""
+}
+
+test "Escape always cancels palettes and cannot be an alias" {
+    let r = Rule { id:"esc", name:"Cancel", kind:"macro", leader:"f16", trigger:"escape", actions:[Action{kind:"wait",value:"20"}] }
+    let doc = Library { version:1, rules:[r] }
+    assert compile(doc).error != ""
+    doc.rules[0].trigger = "a"
+    doc.rules[0].alternates = ["escape"]
+    assert compile(doc).error != ""
+    doc.rules[0].alternates = ["shift+escape"]
+    assert compile(doc).error == ""
+}

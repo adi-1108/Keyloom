@@ -1,0 +1,42 @@
+# Verify and release Keyloom
+
+## Local checks
+
+Use an Apple Silicon Mac with a graphical login, Command Line Tools, Python 3.10+ and [Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26). The macOS arm64 archive used for this release has SHA-256 `d057a989731a975d68da322a5cee546b72dff5a0553ae9a7df0bf3cdbe2bf028`. Optional Python packages `jsonschema` and `ruff` enable schema comparison and Python lint. The workflow installs both.
+
+From a fresh source checkout run `bash Tests/verify.sh`. A filtered run accepts one of `build`, `engine`, `native`, `cli`, `session` or `lint`. Build first for native checks. The test host uses a unique bundle identifier, disposable directories and disabled actions. Hardware recovery tests use fake services. No installed app, private import, network or privacy grants are needed for the core tests after the tools are installed.
+
+For a focused check use `python3 -B -m unittest Tests.integration.Contract.test_schema_contract`, `bash Tests/check-native.sh gestures` or `bash Tests/check-session.sh mouse`.
+
+## UI and devices
+
+```sh
+./build.sh --capture
+.build/Keyloom-capture.app/Contents/MacOS/Keyloom --capture .build/screens
+```
+
+The capture app renders real SwiftUI views in an isolated window. Review light and dark views, rule editors, palettes, settings and all three permission sheets. Setting `KEYLOOM_CAPTURE_LIBRARY` to a local library directory exercises the long list, last-row selection, app groups and advanced panels. These extra screenshots may contain private content. Never include them in public artifacts.
+
+With the installed app paused, follow the [switch checklist](../README.md#switch-over-safely). A live pass covers an AppKit shortcut, a process-targeted output, a synthetic global chord and a self-window image when authorized. The separate mouse test requires a press and release on each assigned physical button. Verify real outputs, focus changes, pause, unplug/reconnect and restart with a disposable document. Test login separately. No automated test certifies all third-party apps, hardware or display layouts.
+
+## Optional import checks
+
+Use private, unchanged snapshots supported by the importer. The replay fixture assumes the original physical bindings and group metadata are available. It deliberately fails if expected source rules were renamed, removed or retargeted.
+
+```sh
+bash Tests/check-live.sh "$library" "$snapshot" usb
+.build/check-live "$library" "$snapshot" shortcuts
+.build/check-live "$library" "$snapshot" windows
+bash Tests/check-performance.sh "$library" "$snapshot" 10
+```
+
+`library` contains the active rules file. `snapshot` contains the original source exports. The descriptor check never opens the keypad for exclusive control. Shortcut tests replay the original sequences inside a local AppKit window. The window check uses harmless waits and a hold timer. Avoid changing focus during the window check.
+
+The performance test reports median and p95 of 100-sequence batch means, with 10 batches per shortcut in this example. It measures local routing and excludes event creation, OS delivery, UI rendering and action execution. Device enumeration timings from `Tests/devices.py` include command startup. Avoid using these figures as physical key latency. `Tests/PaletteProbe.swift` is an opt-in historical experiment that sends F16 and Escape to the session. It is excluded from the normal suite.
+
+## Publication checklist
+
+- Review the [flow map](FLOWS.md), confirm the intended version in Resources/Info.plist and keep the dependency pin and notices together.
+- Confirm the staged tree contains only source, tests, documentation, the workflow and licenses. Exclude imports, keys, app bundles, build products, private reports, screen captures and user profiles.
+- Verify a clean build, check the signature, run the local suite and record any manual checks outstanding. GitHub Actions runs after publication. Treat its outcome as unknown until it completes.
+- Publish only the standalone source repository. It includes Apache 2.0, NOTICE and third-party notices. A downloadable public app requires a separate distribution process, appropriate signing, timestamping and notarization. The local build script signs without a timestamp and has no publishing step.

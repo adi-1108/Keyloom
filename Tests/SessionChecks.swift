@@ -1,0 +1,127 @@
+import AppKit
+
+/// Runs from a uniquely identified test bundle. Never enable a real rule or touch the system clipboard.
+@main @MainActor
+enum SessionChecks {
+    static func main() throws {
+        umask(0o077)
+        _ = blood_thread_enter()
+        defer { blood_thread_leave() }
+        guard AgentPort.bundleID.hasPrefix("org.keyloom.fixture."),
+            ProcessInfo.processInfo.environment["KEYLOOM_HOME"] == nil
+        else {
+            throw Problem("Use the dedicated session test bundle.")
+        }
+        let args = Array(CommandLine.arguments.dropFirst())
+        if args.first == "client" {
+            exit(CLI.run(Array(args.dropFirst())))
+        }
+        var test = MouseProgress(assigned: [1, 2])
+        test.receive(1, false)
+        test.receive(3, true)
+        precondition(test.completed == 0)
+        for _ in 0...1 {
+            test.receive(1, true)
+            test.receive(1, false)
+        }
+        test.receive(2, true)
+        precondition(test.completed == 1 && !test.done)
+        test.receive(2, false)
+        precondition(test.done && test.completed == 2)
+        if args == ["mouse"] {
+            print("Button press/release counting, duplicate and unassigned inputs passed")
+            return
+        }
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        app.finishLaunching()
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = Store(directory: dir)
+        let model = AppModel(store: store)
+        guard let snapshot = model.snapshot, model.enabled == 0, !model.canPause else {
+            throw Problem("Unexpected fixture.")
+        }
+        let revision = snapshot.revision
+        func request(_ words: [String], accept: Bool = true) throws -> [String: Any] {
+            let cli = Process()
+            let output = Pipe()
+            cli.executableURL = Bundle.main.executableURL
+            cli.arguments = ["client"] + words
+            cli.standardOutput = output
+            cli.standardError = output
+            try cli.run()
+            let end = Date().addingTimeInterval(5)
+            while cli.isRunning && Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.01)) }
+            guard !cli.isRunning else {
+                cli.terminate()
+                throw Problem("Session reply timeout.")
+            }
+            let data = output.fileHandleForReading.readDataToEndOfFile()
+            guard (cli.terminationStatus == 0) == accept,
+                let doc = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+            else {
+                throw Problem("Unexpected reply to \(words[0]): \(String(decoding:data,as:UTF8.self))")
+            }
+            return doc
+        }
+        let denied = try request(["stop"], accept: false)
+        precondition((denied["error"] as? String)?.contains("agent control") == true)
+        if args == ["guard"] {
+            try model.close()
+            print("Session default-deny passed")
+            return
+        }
+        model.agentControl = true
+        for cmd in ["pause", "stop"] {
+            let reply = try request([cmd])
+            precondition(reply["accepted"] as? Bool == true)
+        }
+        _ = try request(["start", "--expect", "stale"], accept: false)
+        _ = try request(["start", "--expect", revision], accept: false)
+        _ = try request(["run", "open-calendar", "--expect", revision, "--app", "com.apple.finder"], accept: false)
+        _ = try request(["live-check"], accept: false)
+        model.agentControl = false
+        _ = try request(["pause"], accept: false)
+        precondition(!model.canPause && model.enabled == 0)
+        print("Cross-process opt-in, pause, stop, stale start, disabled rule, focus and revocation passed")
+        model.select(.app, app: "com.apple.mail")
+        model.new(false)
+        precondition(model.draft?.rule.scope == "com.apple.mail")
+        model.copy(Rule.templates[0])
+        var rule = model.draft!.rule
+        precondition(rule.id != Rule.templates[0].id && !rule.enabled)
+        model.draft = nil
+        try model.save(rule, revision: revision)
+        let before = rule
+        rule.name = "Safe fixture"
+        try model.save(rule, revision: model.snapshot!.revision, original: before)
+        do {
+            try model.save(before, revision: revision, original: before)
+            throw Problem("Stale save allowed.")
+        } catch let error as Problem where error.message.contains("elsewhere") {}
+        let group = SmartGroup(name: "Fixture", query: rule.name, enabled: false)
+        try model.updateGroups([group])
+        model.select(.smart, app: group.id)
+        precondition(model.matching(.smart) == [rule] && model.groupCounts[group.id] == 1)
+        model.remove(rule)
+        precondition(model.groupCounts[group.id] == 0 && model.rules == Rule.examples)
+        try model.updateGroups([])
+        let sample = Clip(name: "Example", payload: ["public.utf8-plain-text": Data("safe".utf8)])
+        try model.clips.save(sample, as: sample.name)
+        let saved = try model.clips.saved()
+        precondition(saved == [sample])
+        try model.clips.forget(sample)
+        let empty = try model.clips.saved()
+        precondition(empty.isEmpty)
+        let state = AccessState(accessibility: true, input: "granted", screen: false, posting: false)
+        precondition(!state.allows(.accessibility) && state.allows(.input) && !state.allows(.screen))
+        precondition(state.label(.accessibility) == "Cannot send keys")
+        try model.close()
+        let files = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+        precondition(
+            Set(files) == Set(["rules.json", "rules.previous.json", ".lock", "smart-groups.json", "saved-clips.json"]))
+        print(
+            "Scoped new, template, create, update, stale edit, smart count, remove, saved clips, permission states and disk inventory passed"
+        )
+    }
+}

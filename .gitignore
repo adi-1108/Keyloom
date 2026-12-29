@@ -1,0 +1,27 @@
+.build/
+.DS_Store
+*.app/
+Engine/.blood/
+Engine/.store/
+.ruff_cache/
+__pycache__/
+*.pyc
+*.dSYM/
+*.p12
+*.key
+*.cer
+*.pem
+.env*
+Imports/
+Runtime/
+.lock
+rules.json
+rules.previous.json
+smart-groups.json
+active-hardware.json
+hardware-recovery-*.json
+saved-clips.json
+Keyboard Maestro Macros.plist
+karabiner.json
+Keyloom-before.json
+converted.json

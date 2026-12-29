@@ -1,0 +1,40 @@
+namespace keyloom
+
+test "reconcile preserves foreign entries and removes only our exact pairs" {
+    let a = Pair { src: 1, dst: 2 }
+    let b = Pair { src: 3, dst: 4 }
+    let c = Pair { src: 5, dst: 6 }
+    let req = Change { current: [a, b], owned: [a], wanted: [c] }
+    let out = reconcile(req)
+    assert out.error == ""
+    assert out.merged.len() == 2
+    assert out.merged[0] == b
+    assert out.merged[1] == c
+    assert out.owned.len() == 1
+    assert out.owned[0] == c
+    req.wanted = []
+    req.current[0].dst = 7
+    let paused = reconcile(req)
+    assert paused.merged.len() == 2
+    assert paused.owned.len() == 0
+}
+
+test "a conflicting map from another tool is never overwritten or claimed" {
+    let a = Pair { src: 1, dst: 2 }
+    let b = Pair { src: 1, dst: 4 }
+    let req = Change { current: [a], owned: [], wanted: [b] }
+    assert reconcile(req).error != ""
+    req.wanted = [a]
+    let out = reconcile(req)
+    assert out.error == ""
+    assert out.merged.len() == 1
+    assert out.owned.is_empty()
+}
+
+test "JSON compiler rejects invalid input and returns an executable plan" {
+    let doc = Library { version: 1, rules: [Rule { id: "a", name: "Open", kind: "macro", enabled: true, trigger: "cmd+k", actions: [Action { kind: "key", value: "cmd+j" }] }] }
+    let plan = std.json.decode<Plan>(process(1, std.json.encode(doc)))?
+    assert plan.error == ""
+    assert plan.bindings[0].steps[0].code == 38
+    assert std.json.decode<Plan>(process(1, "{}"))?.error != ""
+}
