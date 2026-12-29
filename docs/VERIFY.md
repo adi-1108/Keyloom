@@ -21,6 +21,12 @@ The capture app renders real SwiftUI views in an isolated window. Review light a
 
 With the installed app paused, follow the [switch checklist](../README.md#switch-over-safely). A live pass covers an AppKit shortcut, a process-targeted output, a synthetic global chord and a self-window image when authorized. The separate mouse test requires a press and release on each assigned physical button. Verify real outputs, focus changes, pause, unplug/reconnect and restart with a disposable document. Test login separately. No automated test certifies all third-party apps, hardware or display layouts.
 
+## Menu-bar memory and restart
+
+Run `bash Tests/check-session.sh idle` for the editor cleanup and restart guards. The fixture keeps all example rules disabled. See the [sampling instructions](PERFORMANCE.md#idle-memory) for the separate memory probe. When comparing results, record the sample count, session age, enabled rules, active mappings and whether a library, palette or chooser has been opened.
+
+For the installed app, use a session with no unsaved work or temporary data you need to keep. Check `./keyloom status`, choose **Keyloom → Restart in Menu Bar**, then check status again. The replacement should have a different PID, the same revision and the same running or paused state. Verify the expected number of mapped devices and that the library is closed. Open the app again, check Diagnostics and close it. A normal close keeps the same PID.
+
 ## Optional import checks
 
 Use private, unchanged snapshots supported by the importer. The replay fixture assumes the original physical bindings and group metadata are available. It deliberately fails if expected source rules were renamed, removed or retargeted.

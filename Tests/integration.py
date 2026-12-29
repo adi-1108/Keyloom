@@ -63,6 +63,14 @@ class Contract(unittest.TestCase):
             with self.subTest(args=args):
                 self.assertIn("KEYLOOM_HOME", self.cli(*args, status=1)["error"])
 
+    def test_isolation_never_launches_menu_bar(self):
+        for args in [
+            ("--menu-bar",),
+            ("--menu-bar", "unused"),
+            ("--menu-bar-after-quit", "99999"),
+        ]:
+            self.assertIn("error", self.cli(*args, status=1))
+
     def test_doctor_is_read_only_and_private(self):
         doc = self.cli("export")
         root = Path(self.home.name)

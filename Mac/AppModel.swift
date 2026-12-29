@@ -62,6 +62,7 @@ final class AppModel: ObservableObject {
     @Published var message: String?
     @Published var disconnected: [String] = []
     let liveCheck = LiveCheck()
+    private var libraryVisible = false
     @Published var diagnosis: Doctor?
     @Published var trusted = false
     @Published var screenRecording = false
@@ -156,7 +157,7 @@ final class AppModel: ObservableObject {
         }
         hotplug.changed = { [weak self] in
             if self?.liveCheck.testingPad == true { self?.liveCheck.stop() }
-            self?.devices = Hardware.devices()
+            if self?.libraryVisible == true { self?.devices = Hardware.devices() }
             if self?.hardwareWanted == true { self?.syncHardware() } else { self?.updateStatus() }
         }
         let center = NSWorkspace.shared.notificationCenter
@@ -185,7 +186,7 @@ final class AppModel: ObservableObject {
         active = wantsToRun && (tap.running || hardware.installed > 0)
         onStatus?()
         guard !isolated else { return }
-        if section == .diagnostics, let snapshot {
+        if libraryVisible, section == .diagnostics, let snapshot {
             diagnosis = Doctor(snapshot: snapshot, live: record(), keyboards: devices)
         }
     }
@@ -507,7 +508,24 @@ final class AppModel: ObservableObject {
         devices = Hardware.devices()
         updateStatus()
     }
+    func libraryClosed() {
+        libraryVisible = false
+        liveCheck.stop()
+        dismissDebugger()
+        finishPreview(false)
+        diagnosis = nil
+        devices = []
+        refreshAppNames()
+        observeDevices()
+    }
     func activateWindow() {
+        if !libraryVisible {
+            libraryVisible = true
+            if section == .diagnostics || section == .settings {
+                devices = Hardware.devices()
+                observeDevices()
+            }
+        }
         refreshAppNames()
         countGroups()
         guard !isolated else { return }
@@ -758,7 +776,11 @@ final class AppModel: ObservableObject {
     }
 
     private func observeDevices() {
-        if hardwareWanted || section == .diagnostics || section == .settings { hotplug.watch() } else { hotplug.stop() }
+        if hardwareWanted || (libraryVisible && (section == .diagnostics || section == .settings)) {
+            hotplug.watch()
+        } else {
+            hotplug.stop()
+        }
     }
     private func syncHardware(attempt: Int = 0) {
         guard !isolated, preview == nil else { return }
@@ -776,15 +798,42 @@ final class AppModel: ObservableObject {
         }
         updateStatus()
     }
-    func reopen() {
-        guard !isolated, !runningMacro, preview == nil, !canPause, !liveCheck.running else { return }
-        do {
-            let command = Process()
-            command.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-            command.arguments = ["-n", Bundle.main.bundlePath, "--args", "--after-quit", String(getpid())]
-            try command.run()
-            NSApp.terminate(nil)
-        } catch { message = "Quit and reopen this copy of Keyloom from Finder." }
+    private var relaunching = false
+    var canRestartInMenuBar: Bool {
+        !isolated && !runningMacro && preview == nil && !liveCheck.running && !agentControl
+            && !quick.hasSessionData && clips.recent.isEmpty && !tools.visible && debugging == nil
+            && draft == nil && groupDraft == nil && permissionGuide == nil && pendingRemoval == nil
+            && fileError == nil && deviceError == nil
+    }
+    func reopen(menuOnly: Bool = false) {
+        guard !relaunching else { return }
+        if menuOnly {
+            guard canRestartInMenuBar else { return }
+        } else {
+            guard !isolated, !runningMacro, preview == nil, !canPause, !liveCheck.running else { return }
+        }
+        let config = NSWorkspace.OpenConfiguration()
+        config.createsNewApplicationInstance = true
+        config.activates = false
+        config.arguments = [menuOnly ? "--menu-bar-after-quit" : "--after-quit", String(getpid())]
+        relaunching = true
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config) { [weak self] app, error in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.relaunching = false
+                guard error == nil, let app, !app.isTerminated, app.processIdentifier != getpid(),
+                    app.bundleURL?.path == Bundle.main.bundlePath,
+                    menuOnly
+                        ? self.canRestartInMenuBar
+                        : !self.canPause && !self.runningMacro && !self.liveCheck.running && self.preview == nil
+                else {
+                    self.message = "Could not restart safely. Keyloom is still running."
+                    self.updateStatus()
+                    return
+                }
+                NSApp.terminate(nil)
+            }
+        }
     }
     func openPermission(_ kind: AccessKind) {
         guard !isolated else { return }

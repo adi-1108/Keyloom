@@ -5,6 +5,7 @@ Each row connects a visible control to its code path and a way to check it. “M
 | Entry | What to verify | Implementation and checks |
 | --- | --- | --- |
 | First launch and menu bar | Six examples off on a fresh library. Open, close, reopen, Start, Pause, Stop macro, Quit. Closing keeps the menu item. | AppDelegate, AppModel · integration examples, session fixture, manual window and login check |
+| Restart in Menu Bar | Check the saved running or paused state, close a draft before restarting and reopen the library from the menu. Check that clipboard history, recordings and live agent access prevent a restart. | AppDelegate, AppModel · session fixture, isolated CLI, manual restart and [memory sampling](PERFORMANCE.md#idle-memory) |
 | All rules | Expand or collapse groups, jump to group, scroll to the last row, select with keyboard, double-click to edit. Search with ⌘F. | Views · capture, bottom-row assertion on an imported library |
 | Global, Macros and Applications | Filter enabled, disabled and missing targets. App-specific shortcuts take priority. Narrow windows hide the detail pane. | Views, Library, AppModel · routing, palette, scoped-new and compact capture |
 | Smart groups | Save a search, combine conditions, change a filter, remove just the group. Check counts after edits. | SmartGroups · session fixture and capture |

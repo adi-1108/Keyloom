@@ -25,18 +25,15 @@ enum Keyloom {
             }
         #endif
         let isolated = ProcessInfo.processInfo.environment["KEYLOOM_HOME"] != nil
-        if !isolated, args.count == 2, args[0] == "--after-quit", let pid = pid_t(args[1]), pid > 1 {
-            if let previous = NSRunningApplication(processIdentifier: pid) {
-                guard previous.bundleURL == Bundle.main.bundleURL else { return }
-                let limit = ProcessInfo.processInfo.systemUptime + 10
-                while kill(pid, 0) == 0 {
-                    if ProcessInfo.processInfo.systemUptime >= limit { return }
-                    usleep(50_000)
-                }
-            }
-            args = []
+        var predecessor: pid_t?
+        if !isolated, args.count == 2, ["--after-quit", "--menu-bar-after-quit"].contains(args[0]),
+            let pid = pid_t(args[1]), pid > 1, pid != getpid()
+        {
+            predecessor = pid
+            args = args[0] == "--menu-bar-after-quit" ? ["--menu-bar"] : []
         }
-        if isolated || (!args.isEmpty && args != ["--live-check"]) {
+        let menuOnly = args == ["--menu-bar"]
+        if isolated || (!args.isEmpty && !menuOnly && args != ["--live-check"]) {
             let result = CLI.run(args)
             if result != 0 { exit(result) }
             return
@@ -44,8 +41,10 @@ enum Keyloom {
         #if !CLI_ONLY
             let application = NSApplication.shared
             let delegate = AppDelegate()
+            delegate.menuOnly = menuOnly
+            delegate.predecessor = predecessor
             application.delegate = delegate
-            application.setActivationPolicy(.regular)
+            application.setActivationPolicy(menuOnly || predecessor != nil ? .accessory : .regular)
             withExtendedLifetime(delegate) { application.run() }
         #endif
     }

@@ -31,6 +31,7 @@ final class QuickBuffer {
     private weak var tap: KeyTap?
     var failed: ((String) -> Void)?
     var changed: ((Bool) -> Void)?
+    var hasSessionData: Bool { recording || playback != nil || !recordings.isEmpty }
     var recording: Bool { activeID != nil }
 
     func toggle(_ rule: Rule, binding: Compiled, tap: KeyTap) {

@@ -2,7 +2,7 @@
 
 A local shortcut editor and keyboard remapper for Apple Silicon Macs running macOS 15 or later. Group shortcuts by app, build a palette, automate a sequence, or give a mouse button separate tap and hold actions.
 
-**1.4.0 · Apache 2.0 · Source release**
+**1.4.1 · Apache 2.0 · Source release**
 
 [Use the app](#first-run) · [Permissions](#permissions-and-compatibility) · [Migrate](#switch-over-safely) · [Screenshots](docs/SCREENSHOTS.md) · [Performance](docs/PERFORMANCE.md) · [Agent guide](AGENTS.md) · [Flow map](docs/FLOWS.md) · [Privacy](PRIVACY.md) · [Verification](docs/VERIFY.md)
 
@@ -48,6 +48,20 @@ Open the installed Keyloom from Applications. The six starter rules are off. Sel
 - A **macro** records a physical shortcut. It can open an application, visit a website, type literal text, press a shortcut or wait. Use the step menu to reorder or remove actions. An app-specific macro takes priority over an all-apps macro with the same shortcut.
 - A **key remap** sends one physical key in place of another. For instance, set Caps Lock to Escape, then choose a keyboard model. Ordinary remaps apply across apps. A dedicated USB mouse keypad can also have a separate hold action for one app. When you enable or change a live remap from the editor, try it and choose **Keep remap** within 15 seconds. Otherwise the temporary mapping reverts. Rules saved while paused take effect when you resume. Use **Pause Keyloom** to restore your keys.
 - Close the window to leave Keyloom in the menu bar. The menu also has **Stop macro**, **Pause** and **Quit**. **Open at login** in Settings is optional. Quitting stops macros and attempts to restore owned mappings. After an unexpected exit, reopen Keyloom to reconcile the session. Hardware mappings can survive a crash until restored or the device disconnects.
+
+### Keep idle memory low
+
+Choose **Keyloom → Restart in Menu Bar** after editing rules. This briefly restarts the app and restores the saved running or paused state. Keyboard shortcuts and the mouse listener are unavailable during the restart. Open the app again when you want to edit rules. Simply closing the window keeps your current session intact and can retain more memory.
+
+The command is disabled while there is an unsaved draft, an active check or macro, a recording, recent clipboard history, an open chooser, a problem saving the library or an active agent session. Keep the current session if you need those contents. **Open at login** already starts without opening the library.
+
+To launch a stopped copy directly in menu-bar mode, run
+
+```sh
+open -g "$HOME/Applications/Keyloom.app" --args --menu-bar
+```
+
+[Memory measurements](docs/PERFORMANCE.md#idle-memory) cover both the macOS physical footprint and resident size.
 
 ### Permissions and compatibility
 

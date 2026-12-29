@@ -68,6 +68,32 @@ enum SessionChecks {
         guard let snapshot = model.snapshot, model.enabled == 0, !model.canPause else {
             throw Problem("Unexpected fixture.")
         }
+        if args.isEmpty || args == ["idle"] {
+            precondition(model.canRestartInMenuBar)
+            model.agentControl = true
+            precondition(!model.canRestartInMenuBar)
+            model.agentControl = false
+            model.new(false)
+            precondition(!model.canRestartInMenuBar)
+            model.draft = nil
+            model.activateWindow()
+            model.select(.diagnostics)
+            precondition(model.diagnosis != nil)
+            model.libraryClosed()
+            precondition(model.diagnosis == nil && model.devices.isEmpty)
+            model.liveCheck.changed?()
+            precondition(model.diagnosis == nil && model.section == .diagnostics)
+            model.activateWindow()
+            precondition(model.diagnosis != nil && model.canRestartInMenuBar)
+            model.select(.all)
+            model.libraryClosed()
+            precondition(model.snapshot?.revision == snapshot.revision)
+            print("Idle teardown, diagnostics restoration, draft and session guards passed")
+            if args == ["idle"] {
+                try model.close()
+                return
+            }
+        }
         let revision = snapshot.revision
         func request(_ words: [String], accept: Bool = true) throws -> [String: Any] {
             let cli = Process()

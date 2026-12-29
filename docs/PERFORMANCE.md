@@ -13,7 +13,7 @@ The [test harness](../Tests/PanelChecks.swift) uses 168 synthetic rules. Eight o
 
 The first palette in the benchmark process took **34.70 ms** once. That sample includes initial view and icon setup. A previous smoke run can warm operating system caches. This is not a cold-boot measurement.
 
-Timing starts before processing the prefix key-down event and ends after AppKit orders the offscreen panel, lays out its content and calls `displayIfNeeded()`. The harness checks visibility and dimensions. It closes the panel and releases the key outside the interval. The same unscrolled view can be reused until the palette, layout or library revision changes. Switching pages rebuilds it.
+Timing starts before processing the prefix key-down event and ends after AppKit orders the offscreen panel, lays out its content and calls `displayIfNeeded()`. The harness checks visibility and dimensions. It closes the panel and releases the key outside the interval. The same unscrolled view can be reused until the palette, layout or library revision changes. Version 1.4.1 also releases the hidden panel after 15 seconds. Switching pages rebuilds it.
 
 The measurement uses a 1440 × 900 point test area and the main thread. Real input also involves device polling, macOS event delivery, dispatch to the UI thread, active-app checks and display refresh. The timings do not measure the delay from pressing a physical button to seeing pixels on screen.
 
@@ -27,7 +27,42 @@ The measurement uses a 1440 × 900 point test area and the main thread. Real inp
 
 Routing uses prebuilt CGEvents in memory. Each sequence checks the dispatch result. The routing percentiles describe **batch means**, excluding event creation, drawing and application work. Library measurements start from JSON bytes already in memory. No comparison to a different utility is implied.
 
-## Installed app observation
+## Idle memory
+
+Keyloom 1.4.1 can start its menu item, shortcut listener and device mappings without creating the SwiftUI library. Choose **Keyloom → Restart in Menu Bar** after editing. This briefly restarts the app. A normal window close releases the library view and stops hidden diagnostics while preserving the running session. macOS can retain loaded editor frameworks in that process.
+
+The following observations used the same local library with 167 rules, 135 enabled and 12 mouse mappings. The operating system and Mac were the same as above. The measurements cover one process and use decimal MB. The memory figures come from Darwin's `proc_pid_rusage` counters. The physical footprint is the system's accounting of memory charged to the process. Resident size (RSS) counts pages currently resident, including shared pages. The two counters can move independently.
+
+**Both counters stayed under 30 MB for 31 consecutive settled samples** after a restart from the application menu. Over that half-minute, the physical footprint was 17.0 MB and RSS ranged from 20.3 to 25.0 MB. The listener and device mappings were active. This result is specific to this run.
+
+The first two minutes matter. Starting about ten seconds after the final restart, 120 one-second samples showed a 17.0 MB median physical footprint and a 57.3 MB median RSS. RSS peaked at 60.7 MB and fell below 30 MB for the last 13 samples. The separate 31-sample check began about 149 seconds after launch. How quickly macOS reclaims shared pages depends on other activity. [Inspect the anonymous byte counts](benchmarks/idle-1.4.1.json).
+
+The following shorter checks tracked the editor and palette during development.
+
+| Session | Median physical footprint | Median RSS |
+| --- | ---: | ---: |
+| 1.4.0, existing session with the library closed | 56.3 MB | 57.0 MB |
+| 1.4.1, menu-bar launch with the library never opened | 19.1 MB | 78.2 MB |
+| 1.4.1, after opening F16 and dismissing with Escape | 25.5 MB | 91.5 MB |
+| 1.4.1, after opening and closing the full library | 51.7 MB | 138.1 MB |
+
+Each row uses 11 samples one second apart. The F16 row uses the last 11 observations of a 31-sample run, after the 15-second reuse interval. The older session had been running longer. RSS varies with process age and system memory pressure, so these figures cannot establish a consistent RSS reduction or a memory ceiling. Physical footprint stayed under **30 MB** in the two menu-bar samples above. RSS exceeded that threshold early in the session. The full editor has a larger working set. Image matching, large palettes, opt-in clipboard history and other actions can change the result.
+
+To measure your own session, close any active dialogs, choose **Restart in Menu Bar**, and wait for the menu item to return. Let the session settle before measuring. A status query can bring some pages back into memory. In a source checkout run
+
+```sh
+pid=$(./keyloom status | python3 -c 'import json, sys; print(json.load(sys.stdin)["live"]["pid"])')
+swift Tests/IdleMemory.swift "$pid" 31 | python3 -c '
+import json, statistics, sys
+rows = json.load(sys.stdin)
+for key in rows[0]:
+    print(key, round(statistics.median(row[key] for row in rows) / 1_000_000, 2), "MB")
+'
+```
+
+The [sampler](../Tests/IdleMemory.swift) runs outside the app, accepts up to 120 samples and stops if the process changes. It reads only process resource counters. The app does not collect these measurements.
+
+## Earlier installed app observation (1.4.0)
 
 A separate check opened an installed four-item palette over Finder and dismissed it with Escape. The new window appeared in the macOS window list after approximately **52 ms** in one trial. This includes synthetic event posting and polling. It does not measure a physical key or screen refresh. The underlying library and screenshot are private.
 

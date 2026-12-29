@@ -218,6 +218,7 @@ struct PaletteGrid: View {
 @MainActor final class Palette {
     private var panel: NSPanel?
     private var timeout: DispatchWorkItem?
+    private var eviction: DispatchWorkItem?
     private var choose: ((Rule?) -> Void)?
     private var presented: Presentation?
     private struct Presentation: Equatable {
@@ -229,11 +230,21 @@ struct PaletteGrid: View {
         timeout?.cancel()
         timeout = nil
         choose = nil
-        if panel?.isVisible == true { panel?.orderOut(nil) }
+        guard panel?.isVisible == true else { return }
+        panel?.orderOut(nil)
+        let release = DispatchWorkItem { [weak self] in
+            guard let self, self.panel?.isVisible == false else { return }
+            self.reset()
+        }
+        eviction = release
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15, execute: release)
     }
     func reset() {
         hide()
+        eviction?.cancel()
+        eviction = nil
         panel?.contentView = nil
+        panel = nil
         presented = nil
     }
     private func pick(_ rule: Rule?) {
@@ -244,6 +255,8 @@ struct PaletteGrid: View {
 
     func show(_ members: [PaletteItem], revision: String, choose: @escaping (Rule?) -> Void) {
         hide()
+        eviction?.cancel()
+        eviction = nil
         var mouse = NSEvent.mouseLocation
         var visible = (NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main)?.visibleFrame
         #if CAPTURE
