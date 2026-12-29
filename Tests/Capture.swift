@@ -11,6 +11,22 @@ enum CaptureWindows {
         app.setActivationPolicy(.prohibited)
         app.appearance = NSAppearance(named: .aqua)
         let sample = AppModel(store: Store(directory: root.appendingPathComponent("fixture")), isolated: true)
+        if ProcessInfo.processInfo.environment["KEYLOOM_MEMORY_ONLY"] != nil {
+            try PanelChecks.gallery(writeImage)
+            sample.select(.settings)
+            let window = AppDelegate.makeWindow(sample)
+            window.setFrameOrigin(NSPoint(x: -9000, y: -9000))
+            window.orderBack(nil)
+            defer { window.close() }
+            for scope in [MemoryCleanup.Scope.keyloom, .mac] {
+                sample.memoryCleanup.scope = scope
+                app.appearance = NSAppearance(named: scope == .mac ? .darkAqua : .aqua)
+                window.contentView = NSHostingView(rootView: HomeView(model: sample))
+                window.setContentSize(NSSize(width: scope == .mac ? 820 : 1130, height: scope == .mac ? 560 : 720))
+                try writeImage(window.contentView!, scope == .mac ? "memory-mac" : "memory-keyloom")
+            }
+            return
+        }
         let editorsOnly = ProcessInfo.processInfo.environment["KEYLOOM_EDITOR_ONLY"] != nil
         if editorsOnly {
             try PanelChecks.captureEditors(sample, writeImage)

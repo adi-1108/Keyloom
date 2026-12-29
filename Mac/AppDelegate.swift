@@ -79,6 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
             return
         }
         model = autoreleasepool { AppModel() }
+        model.memoryCleanup.start()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         let menu = NSMenu()
         item(menu, "Open Keyloom", #selector(showWindow))

@@ -62,8 +62,17 @@ enum PanelChecks {
         var chosen: String?
         palette.show(apps, revision: sample.revision) { _ in chosen = "stale" }
         palette.show(apps, revision: sample.revision) { chosen = $0?.id }
+        palette.conserveMemory = true
+        precondition(palette.drawForMeasurement())
         palette.chooseForTesting(apps[3].rule)
         guard chosen == apps[3].id else { throw Problem("Stale callback after reusing palette.") }
+        precondition(!palette.hasPanel)
+        palette.conserveMemory = false
+        palette.show(apps, revision: sample.revision) { _ in }
+        palette.hide()
+        precondition(palette.hasPanel)
+        palette.conserveMemory = true
+        precondition(!palette.hasPanel)
         palette.reset()
         try capture(PaletteGrid(members: apps, layout: layout) { _ in }, "hotkeys", snapshot)
         try capture(PaletteGrid(members: edits, layout: second) { _ in }, "actions-dark", snapshot, dark: true)

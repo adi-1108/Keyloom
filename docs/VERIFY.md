@@ -23,6 +23,8 @@ With the installed app paused, follow the [switch checklist](../README.md#switch
 
 ## Menu-bar memory and restart
 
+Run `bash Tests/check-session.sh memory` for automatic cleanup. It uses a simulated Mac backend, disposable preferences and a disabled library. Blood tests cover scope, pressure, size and cooldown boundaries. After a capture build, `KEYLOOM_MEMORY_ONLY=1 .build/Keyloom-capture.app/Contents/MacOS/Keyloom --capture .build/memory-screens` checks visible and hidden palettes and renders Settings at two window sizes. These tests do not create system pressure or request Mac-wide reclamation.
+
 Run `bash Tests/check-session.sh idle` for the editor cleanup and restart guards. The fixture keeps all example rules disabled. See the [sampling instructions](PERFORMANCE.md#idle-memory) for the separate memory probe. When comparing results, record the sample count, session age, enabled rules, active mappings and whether a library, palette or chooser has been opened.
 
 Start with a disposable, paused development copy. Check the expected bundle ID and use the executable inside that copy for each status query. Test the installed app with its normal mappings only after confirming the paused case.

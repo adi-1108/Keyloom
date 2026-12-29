@@ -1,0 +1,16 @@
+namespace keyloom
+
+/// Scope and result: 0 off, 1 Keyloom, 2 Keyloom plus volatile Mac memory.
+/// Pressure uses the dispatch source bits. Never escalate an ambiguous event.
+/// The host supplies elapsed seconds and a count of purgeable bytes, never free RAM.
+@export("kl_memory_plan")
+pub fn memory_plan(scope: u64, pressure: u64, since_local: u64, since_mac: u64, purgeable: u64) -> u64 {
+    if scope != 1 && scope != 2 { return 0 }
+    if pressure != 2 && pressure != 4 { return 0 }
+    // A warning may have just trimmed our caches. Do not block an escalation.
+    if scope == 2 && pressure == 4 && since_mac >= 600 && purgeable >= 64 * 1024 * 1024 {
+        return 2
+    }
+    if since_local >= 30 { return 1 }
+    0
+}

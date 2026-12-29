@@ -1,0 +1,28 @@
+namespace keyloom
+
+test "cleanup ignores normal, mixed and unknown events and respects scope" {
+    let ample = 256u64 * 1024 * 1024
+    for level in [0u64, 1, 3, 5, 6, 7, 8] {
+        assert memory_plan(2, level, 60, 900, ample) == 0
+    }
+    assert memory_plan(0, 4, 60, 900, ample) == 0
+    assert memory_plan(3, 4, 60, 900, ample) == 0
+    assert memory_plan(1, 4, 60, 900, ample) == 1
+    assert memory_plan(2, 2, 60, 900, ample) == 1
+}
+
+test "only a substantial volatile pool at critical pressure merits a Mac request" {
+    let threshold = 64u64 * 1024 * 1024
+    assert memory_plan(2, 4, 30, 600, 0) == 1
+    assert memory_plan(2, 4, 30, 600, threshold - 1) == 1
+    assert memory_plan(2, 4, 30, 600, threshold) == 2
+}
+
+test "a critical escalation can follow a warning but repeated cleanups back off" {
+    let ample = 256u64 * 1024 * 1024
+    assert memory_plan(2, 2, 29, 600, ample) == 0
+    assert memory_plan(2, 2, 30, 600, ample) == 1
+    assert memory_plan(2, 4, 1, 600, ample) == 2
+    assert memory_plan(2, 4, 1, 1, ample) == 0
+    assert memory_plan(2, 4, 30, 599, ample) == 1
+}

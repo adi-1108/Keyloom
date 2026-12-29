@@ -221,6 +221,11 @@ struct PaletteGrid: View {
     private var eviction: DispatchWorkItem?
     private var choose: ((Rule?) -> Void)?
     private var presented: Presentation?
+    var conserveMemory = false {
+        didSet {
+            if conserveMemory && choose == nil && panel?.isVisible == false { releasePanel() }
+        }
+    }
     private struct Presentation: Equatable {
         let first: String, revision: String
         let layout: PaletteLayout
@@ -232,15 +237,22 @@ struct PaletteGrid: View {
         choose = nil
         guard panel?.isVisible == true else { return }
         panel?.orderOut(nil)
+        if conserveMemory {
+            releasePanel()
+            return
+        }
         let release = DispatchWorkItem { [weak self] in
             guard let self, self.panel?.isVisible == false else { return }
-            self.reset()
+            self.releasePanel()
         }
         eviction = release
         DispatchQueue.main.asyncAfter(deadline: .now() + 15, execute: release)
     }
     func reset() {
         hide()
+        releasePanel()
+    }
+    private func releasePanel() {
         eviction?.cancel()
         eviction = nil
         panel?.contentView = nil
@@ -307,6 +319,7 @@ struct PaletteGrid: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 10, execute: work)
     }
     #if CAPTURE
+        var hasPanel: Bool { panel != nil }
         var testBounds: CGRect?
         func drawForMeasurement() -> Bool {
             guard let panel, panel.isVisible, let content = panel.contentView else { return false }

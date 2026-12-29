@@ -3,6 +3,83 @@ import AppKit
 /// Runs from a uniquely identified test bundle. Never enable a real rule or touch the system clipboard.
 @main @MainActor
 enum SessionChecks {
+    static func memoryChecks(_ model: AppModel) throws {
+        let revision = model.snapshot?.revision
+        model.agentControl = true
+        model.new(false)
+        let draft = model.draft?.id
+        let palette = Palette()
+        let requested = DispatchSemaphore(value: 0)
+        let critical = DispatchSemaphore(value: 0)
+        let backend = MemoryBackend(
+            purgeableBytes: { 128 * 1024 * 1024 },
+            isCritical: { critical.wait(timeout: .now()) == .success },
+            releaseVolatile: {
+                precondition(!Thread.isMainThread)
+                requested.signal()
+                return KERN_SUCCESS
+            })
+        let cleanup = MemoryCleanup(palette: palette, backend: backend)
+        func settle(_ cleanup: MemoryCleanup) throws {
+            let deadline = Date().addingTimeInterval(3)
+            while cleanup.busy && Date() < deadline {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+            }
+            guard !cleanup.busy else { throw Problem("Memory cleanup timeout.") }
+        }
+        precondition(model.memoryCleanup.scope == .keyloom)
+        model.memoryCleanup.respond(to: .warning)
+        try settle(model.memoryCleanup)
+        precondition(model.agentControl && model.draft?.id == draft && model.snapshot?.revision == revision)
+        model.memoryCleanup.respond(to: .normal)
+        cleanup.respond(to: .critical)
+        try settle(cleanup)
+        precondition(palette.conserveMemory && requested.wait(timeout: .now()) == .timedOut)
+        cleanup.respond(to: .normal)
+        precondition(!palette.conserveMemory)
+        cleanup.scope = .off
+        cleanup.respond(to: .critical)
+        precondition(!cleanup.busy && !palette.conserveMemory)
+        cleanup.scope = .mac
+        critical.signal()
+        cleanup.respond(to: .warning)
+        try settle(cleanup)
+        precondition(critical.wait(timeout: .now()) == .success)
+        // The warning cleared by the time the worker ran. No request or cooldown.
+        cleanup.respond(to: .critical)
+        try settle(cleanup)
+        precondition(requested.wait(timeout: .now()) == .timedOut && !cleanup.requestFailed)
+        let entered = DispatchSemaphore(value: 0)
+        let resume = DispatchSemaphore(value: 0)
+        let pending = MemoryCleanup(
+            palette: palette,
+            backend: MemoryBackend(
+                purgeableBytes: backend.purgeableBytes,
+                isCritical: {
+                    entered.signal()
+                    return resume.wait(timeout: .now() + 3) == .success
+                }, releaseVolatile: backend.releaseVolatile))
+        pending.respond(to: .critical)
+        precondition(entered.wait(timeout: .now() + 3) == .success)
+        pending.respond(to: .warning)
+        resume.signal()
+        try settle(pending)
+        precondition(requested.wait(timeout: .now()) == .timedOut)
+        critical.signal()
+        cleanup.respond(to: .critical)
+        try settle(cleanup)
+        precondition(requested.wait(timeout: .now()) == .success)
+        let next = MemoryCleanup(palette: palette, backend: backend)
+        precondition(next.scope == .mac)
+        critical.signal()
+        next.respond(to: .critical)
+        try settle(next)
+        precondition(requested.wait(timeout: .now()) == .timedOut)
+        model.agentControl = false
+        model.draft = nil
+        print("Memory scope, pressure recovery, worker and cross-session cooldown passed")
+    }
+
     static func main() throws {
         umask(0o077)
         _ = blood_thread_enter()
@@ -67,6 +144,13 @@ enum SessionChecks {
         let model = AppModel(store: store)
         guard let snapshot = model.snapshot, model.enabled == 0, !model.canPause else {
             throw Problem("Unexpected fixture.")
+        }
+        if args.isEmpty || args == ["memory"] {
+            try memoryChecks(model)
+            if args == ["memory"] {
+                try model.close()
+                return
+            }
         }
         if args.isEmpty || args == ["idle"] {
             precondition(model.canRestartInMenuBar)

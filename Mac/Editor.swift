@@ -540,8 +540,25 @@ struct Editor: View {
 
 struct Preferences: View {
     @ObservedObject var model: AppModel
+    @ObservedObject private var cleanup: MemoryCleanup
     @ViewState private var copied = false
     @ViewState private var atLogin = SMAppService.mainApp.status == .enabled
+    init(model: AppModel) {
+        self.model = model
+        cleanup = model.memoryCleanup
+    }
+    private var cleanupHint: String {
+        switch cleanup.scope {
+        case .off: return "Let macOS manage memory on its own."
+        case .keyloom: return "Release temporary icons and hidden palettes when your Mac runs low on memory."
+        case .mac:
+            if cleanup.requestFailed {
+                return "macOS declined the last request. Keyloom can still clear its own caches."
+            }
+            return
+                "Clear Keyloom caches when memory runs low. At critical pressure, also release memory apps marked as discardable."
+        }
+    }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
@@ -569,6 +586,13 @@ struct Preferences: View {
                                 } catch { model.message = error.localizedDescription }
                             })
                     ).toggleStyle(.switch).labelsHidden()
+                }
+                row("Automatic memory cleanup", cleanupHint) {
+                    Picker("Automatic memory cleanup", selection: $cleanup.scope) {
+                        Text("Off").tag(MemoryCleanup.Scope.off)
+                        Text("Keyloom only").tag(MemoryCleanup.Scope.keyloom)
+                        Text("Keyloom + Mac").tag(MemoryCleanup.Scope.mac)
+                    }.labelsHidden().fixedSize().disabled(model.isolated)
                 }
                 row(
                     "Clipboard history",

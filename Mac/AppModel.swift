@@ -81,6 +81,7 @@ final class AppModel: ObservableObject {
     private let runner = Runner()
     private var debugging: DebugSession?
     private let palette = Palette()
+    private(set) lazy var memoryCleanup = MemoryCleanup(palette: palette)
     private var frontApp: NSRunningApplication?
     private let hotplug = KeyboardChanges()
     private var watcher: DispatchSourceFileSystemObject?
@@ -745,6 +746,7 @@ final class AppModel: ObservableObject {
             throw error
         }
         hotplug.stop()
+        memoryCleanup.stop()
         watcher?.cancel()
         refreshItem?.cancel()
         for observer in observers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }

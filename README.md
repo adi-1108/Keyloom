@@ -2,7 +2,7 @@
 
 A local shortcut editor and keyboard remapper for Apple Silicon Macs running macOS 15 or later. Group shortcuts by app, build a palette, automate a sequence, or give a mouse button separate tap and hold actions.
 
-**1.4.2 · Apache 2.0 · Source release**
+**1.5.0 · Apache 2.0 · Source release**
 
 [Use the app](#first-run) · [Permissions](#permissions-and-compatibility) · [Migrate](#switch-over-safely) · [Screenshots](docs/SCREENSHOTS.md) · [Performance](docs/PERFORMANCE.md) · [Agent guide](AGENTS.md) · [Flow map](docs/FLOWS.md) · [Privacy](PRIVACY.md) · [Verification](docs/VERIFY.md)
 
@@ -48,6 +48,16 @@ Open the installed Keyloom from Applications. The six starter rules are off. Sel
 - A **macro** records a physical shortcut. It can open an application, visit a website, type literal text, press a shortcut or wait. Use the step menu to reorder or remove actions. An app-specific macro takes priority over an all-apps macro with the same shortcut.
 - A **key remap** sends one physical key in place of another. For instance, set Caps Lock to Escape, then choose a keyboard model. Ordinary remaps apply across apps. A dedicated USB mouse keypad can also have a separate hold action for one app. When you enable or change a live remap from the editor, try it and choose **Keep remap** within 15 seconds. Otherwise the temporary mapping reverts. Rules saved while paused take effect when you resume. Use **Pause Keyloom** to restore your keys.
 - Close the window to leave Keyloom in the menu bar. The menu also has **Stop macro**, **Pause** and **Quit**. **Open at login** in Settings is optional. Quitting stops macros and attempts to restore owned mappings. After an unexpected exit, reopen Keyloom to reconcile the session. Hardware mappings can survive a crash until restored or the device disconnects.
+
+### Automatic memory cleanup
+
+Choose **Settings → Automatic memory cleanup**. It works in the menu bar, even while shortcuts are paused. Keyloom listens for macOS memory warnings without polling.
+
+- **Keyloom only** is the default. At warning or critical pressure, Keyloom drops temporary app names, icons and hidden palettes and asks its allocator to return unused pages. A visible palette stays open. Palettes skip their usual 15-second reuse period until pressure returns to normal.
+- **Keyloom + Mac** adds one system-wide request when pressure is critical and macOS reports at least 64 MiB of purgeable pages. macOS may reclaim **all** volatile memory that apps marked as discardable. Apps may take longer to rebuild those caches. The threshold is a trigger, not a limit or a promise of how much RAM will be freed. Requests are at least ten minutes apart, including across menu-bar restarts.
+- **Off** disables these extra steps. Normal window cleanup still works.
+
+Cleanup leaves apps, documents, clipboard history, recordings, rules and active shortcuts alone. It requires no administrator access. If Keyloom cannot confirm critical pressure, it skips the Mac-wide request.
 
 ### Keep idle memory low
 
@@ -145,7 +155,7 @@ See [feature notes](FEATURES.md) for the controls and the references behind them
 
 ## Development
 
-[Engine](Engine) contains the Blood key catalog, validator, compiler, palette grouping and layout, routing tables and hardware reconciliation. [Mac](Mac) holds the SwiftUI and AppKit interface, IOKit integration, event tap, runner, storage and JSON CLI. The hot path uses a native library linked at build time.
+[Engine](Engine) contains the Blood key catalog, validator, compiler, palette grouping and layout, routing tables, [memory cleanup policy](Engine/memory.blood) and hardware reconciliation. [Mac](Mac) holds the SwiftUI and AppKit interface, macOS memory and device APIs, event tap, runner, storage and JSON CLI. The hot path uses a native library linked at build time.
 
 Run `bash Tests/verify.sh` on a Mac. See [verification and release](docs/VERIFY.md) for targeted tests, synthetic screenshots and device checks. The [flow map](docs/FLOWS.md) lists manual checks separately. Do not publish local app data, screenshots of imported rules, or signing credentials.
 

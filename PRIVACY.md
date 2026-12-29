@@ -4,7 +4,8 @@ Keyloom runs on the Mac. It has no telemetry, crash uploader, analytics SDK, acc
 
 ## Data used while running
 
-- Palettes use app icons supplied by macOS and built-in symbols for actions. Website icons do not require network requests. The last palette can be reused for 15 seconds after dismissal. Keyloom releases the hidden panel after that delay. It clears its own app name and icon lookups on library close. This creates no disk cache. The release app excludes the screenshot and benchmark tools.
+- Palettes use app icons supplied by macOS and built-in symbols for actions. Website icons do not require network requests. The last palette can be reused for up to 15 seconds after dismissal. Keyloom clears its own app name and icon lookups on library close. This creates no disk cache. The release app excludes the screenshot and benchmark tools.
+- [Automatic memory cleanup](README.md#automatic-memory-cleanup) uses macOS pressure notifications. The optional Mac-wide mode checks aggregate purgeable page counts and pressure before asking macOS to discard volatile objects. It never reads other apps’ memory contents or closes apps. Local preferences keep the selected mode and the time of the last Mac-wide attempt to prevent repeated requests.
 - The event tap matches physical key codes and modifier flags. A match dispatches a compiled action. The runner checks the frontmost app and secure input before typing. Avoid recording sensitive information.
 - Quick Macro is explicit and shows a recording panel. Its keystrokes stay in memory for the session. Pause or quit to clear recordings. Normal shortcut handling does not start recording.
 - Recent clipboard history defaults to off. While enabled and listening, it polls for changes, keeps at most 30 items totaling up to 12 MB in memory, and clears on pause, quit or disable. It skips recognized private, transient, promised and remote markers. Unmarked secrets can still be copied. Named clips persist separately.
